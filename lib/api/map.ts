@@ -577,6 +577,8 @@ export function mapPoolEntry(w: WirePoolEntry): PoolEntry {
 export type SearchMedia = MediaSummary & {
   genreIds: number[];
   voteAverage: number | null;
+  /** How many TMDB votes the average stands on, 0 when unknown. */
+  voteCount: number;
 };
 
 export type SearchResults = {
@@ -607,6 +609,7 @@ export function mapSearchResults(
         year: yearOf(r.release_date),
         genreIds: r.genre_ids ?? [],
         voteAverage: r.vote_average && r.vote_average > 0 ? r.vote_average : null,
+        voteCount: r.vote_count ?? 0,
       });
     } else if (kind === "tv") {
       out.tv.push({
@@ -618,6 +621,7 @@ export function mapSearchResults(
         year: yearOf(r.first_air_date),
         genreIds: r.genre_ids ?? [],
         voteAverage: r.vote_average && r.vote_average > 0 ? r.vote_average : null,
+        voteCount: r.vote_count ?? 0,
       });
     } else {
       out.people.push({

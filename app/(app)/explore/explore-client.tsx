@@ -9,6 +9,7 @@ import {
   useBrowseFilters,
   visibleTitles,
 } from "@/components/explore/browse-filters";
+import { CatalogGrid } from "@/components/explore/catalog-grid";
 import { EmptyState } from "@/components/klyvi/empty-state";
 import { FilterField, FilterPanel } from "@/components/klyvi/filter-panel";
 import { PosterCard } from "@/components/klyvi/poster-card";
@@ -25,7 +26,21 @@ import {
   type ExploreFilters,
   type WatchedFilter,
 } from "@/lib/local-prefs";
+import {
+  DECADES,
+  GENRES,
+  MAX_GENRES,
+  MAX_YEAR,
+  MIN_YEAR,
+  SORTS,
+  countExploreFilters,
+  filterSearch,
+  isBrowsingCatalog,
+  normalizeExploreFilters,
+  type CatalogKind,
+} from "@/lib/explore-filters";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PosterCardSkeleton } from "@/components/klyvi/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
@@ -33,41 +48,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { getMovieList, getTvList, type AnimeOption } from "@/lib/api/catalog";
 import { search as apiSearch } from "@/lib/api/search";
-import type { SearchMedia, SearchResults } from "@/lib/api/map";
+import type { SearchResults } from "@/lib/api/map";
 import type { MediaSummary, PersonResult } from "@/lib/types";
-
-/**
- * UI genres map to TMDB's stable genre ids. Sci-Fi differs between movie
- * (878) and TV (10765), so each entry carries every id that counts.
- */
-const GENRES: { value: string; label: string; ids: number[] }[] = [
-  { value: "all", label: "Any genre", ids: [] },
-  { value: "drama", label: "Drama", ids: [18] },
-  { value: "thriller", label: "Thriller", ids: [53] },
-  { value: "comedy", label: "Comedy", ids: [35] },
-  { value: "horror", label: "Horror", ids: [27] },
-  { value: "scifi", label: "Sci-Fi", ids: [878, 10765] },
-  { value: "action", label: "Action", ids: [28, 10759] },
-  { value: "documentary", label: "Documentary", ids: [99] },
-];
-
-// A list, not an object: an object puts number-like keys ("2020") first,
-// whatever order they are written in.
-const DECADE_OPTIONS = [
-  { value: "all", label: "Any year" },
-  { value: "2020", label: "2020s" },
-  { value: "2010", label: "2010s" },
-  { value: "2000", label: "2000s" },
-  { value: "1990", label: "1990s" },
-  { value: "older", label: "Before 1990" },
-];
-
-const SORTS: Record<string, string> = {
-  relevance: "Relevance",
-  rating: "Highest rated",
-  newest: "Newest",
-  oldest: "Oldest",
-};
+import { cn } from "@/lib/utils";
 
 type ResultTab = "all" | "movie" | "tv" | "person";
 
@@ -114,19 +97,14 @@ type SearchState =
 /**
  * Explore is the app's single search surface: the top bar and cmd+K land
  * here. Empty query shows browse rails from the TMDB list passthroughs,
- * each loading on its own; typing runs a debounced multi search, and the
- * tabs pick a bucket from the one response rather than re-querying.
+ * each loading on its own, or the whole catalog in one grid once a genre,
+ * year or sort is set. Typing runs a debounced multi search, and the tabs
+ * pick a bucket from the one response rather than re-querying.
  */
 type Filters = ExploreFilters;
 const NO_FILTERS: Filters = DEFAULT_PREFS.exploreFilters;
 
-function countFilters(f: Filters): number {
-  return (
-    (f.genre !== "all" ? 1 : 0) + (f.decade !== "all" ? 1 : 0) + (f.sort !== "relevance" ? 1 : 0)
-  );
-}
-
-/** What the Filters panel on Explore edits: the search filters, and the
+/** What the Filters panel on Explore edits: genre, year and sort, and the
  *  lists' watched and anime choices, which View more and the top lists
  *  share. */
 type PanelValue = { explore: Filters; browse: BrowseFilters };
@@ -136,7 +114,7 @@ const PANEL_DEFAULTS: PanelValue = {
 };
 
 function countPanel(v: PanelValue): number {
-  return countFilters(v.explore) + countBrowseFilters(v.browse);
+  return countExploreFilters(v.explore) + countBrowseFilters(v.browse);
 }
 
 export function ExploreClient({
@@ -149,16 +127,23 @@ export function ExploreClient({
 }) {
   const [query, setQuery] = React.useState(initialQuery);
   const [tab, setTab] = React.useState<ResultTab>("all");
-  // Remembered with the other preferences, so they follow the account.
-  const [filters, commitFilters] = usePref("exploreFilters");
-  const { genre, decade, sort } = filters;
+  // Remembered with the other preferences, so they follow the account. A
+  // value an older build stored is read in today's shape.
+  const [storedFilters, commitFilters] = usePref("exploreFilters");
+  const filters = React.useMemo(
+    () => normalizeExploreFilters(storedFilters),
+    [storedFilters]
+  );
   const { filters: browse, save: saveBrowse, signedIn } = useBrowseFilters();
   const anime = browse.anime;
   const panelValue: PanelValue = { explore: filters, browse };
   const savePanel = (v: PanelValue) => {
-    commitFilters(v.explore);
+    // The films or series tab is the grid's, so the panel leaves it be.
+    commitFilters(normalizeExploreFilters({ ...v.explore, media: filters.media }));
     saveBrowse(v.browse);
   };
+  const setMedia = (media: CatalogKind) => commitFilters({ ...filters, media });
+  const clearFilters = () => commitFilters({ ...NO_FILTERS, media: filters.media });
 
   /** The last search to settle, tagged with the query and attempt it
    *  answered. Idle and searching are derived from it during render. */
@@ -226,34 +211,13 @@ export function ExploreClient({
       ? settled.state
       : { kind: "searching" };
 
-  const filterCount = countFilters(filters);
+  const filterCount = countExploreFilters(filters);
+  /** No search, and a filter set: the catalog grid stands in for the rails. */
+  const browsing = !active && isBrowsingCatalog(filters);
 
-  function applyFilters(items: SearchMedia[]): SearchMedia[] {
-    let r = items;
-    const g = GENRES.find((x) => x.value === genre);
-    if (g && g.ids.length > 0) {
-      r = r.filter((m) => m.genreIds.some((id) => g.ids.includes(id)));
-    }
-    if (decade !== "all") {
-      r = r.filter((m) => {
-        if (m.year == null) return false;
-        if (decade === "older") return m.year < 1990;
-        const d = Number(decade);
-        return m.year >= d && m.year < d + 10;
-      });
-    }
-    if (sort === "rating")
-      r = [...r].sort((a, b) => (b.voteAverage ?? 0) - (a.voteAverage ?? 0));
-    if (sort === "newest")
-      r = [...r].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
-    if (sort === "oldest")
-      r = [...r].sort((a, b) => (a.year ?? 0) - (b.year ?? 0));
-    return r;
-  }
-
-  function clearAll() {
+  // Clears the query only. With filters set, that lands on the catalog grid.
+  function clearSearch() {
     setQuery("");
-    commitFilters(NO_FILTERS);
     inputRef.current?.focus();
   }
 
@@ -261,8 +225,8 @@ export function ExploreClient({
   const view =
     searchState.kind === "ready"
       ? {
-          movies: applyFilters(searchState.results.movies),
-          tv: applyFilters(searchState.results.tv),
+          movies: filterSearch(searchState.results.movies, "movie", filters),
+          tv: filterSearch(searchState.results.tv, "tv", filters),
           people: searchState.results.people,
         }
       : null;
@@ -303,7 +267,7 @@ export function ExploreClient({
           {query ? (
             <button
               type="button"
-              onClick={clearAll}
+              onClick={clearSearch}
               aria-label="Clear search"
               className="hit-44 absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
             >
@@ -330,13 +294,13 @@ export function ExploreClient({
       ) : null}
 
       {/* ---------- browse ----------
-          Hidden, not unmounted, during a search: clearing the query brings
-          the rails back as they were, with no refetch. The watched choice
-          dims or hides here, as on View more and the top lists. Search
-          results only mark what is watched, since a search is for one
-          title. */}
+          Hidden, not unmounted, during a search or while the catalog grid
+          shows: clearing either brings the rails back as they were, with no
+          refetch. The watched choice dims or hides here, as on View more
+          and the top lists. Search results only mark what is watched, since
+          a search is for one title. */}
       <div
-        hidden={active}
+        hidden={active || browsing}
         data-dim-watched={browse.watched === "dim" ? "" : undefined}
         className="mt-10 flex flex-col gap-10"
       >
@@ -372,6 +336,17 @@ export function ExploreClient({
           </section>
         </div>
       </div>
+
+      {browsing ? (
+        // ---------- catalog ----------
+        <CatalogGrid
+          filters={filters}
+          anime={anime}
+          watched={browse.watched}
+          onMedia={setMedia}
+          onClear={clearFilters}
+        />
+      ) : null}
 
       {active ? (
         // ---------- results ----------
@@ -415,7 +390,11 @@ export function ExploreClient({
                   ? "Nothing matches with these filters. Loosen them, or check the spelling."
                   : "Check the spelling, or try a shorter search."
               }
-              action={{ label: "Clear search", onClick: clearAll }}
+              action={
+                filterCount > 0
+                  ? { label: "Clear filters", onClick: clearFilters }
+                  : { label: "Clear search", onClick: clearSearch }
+              }
               className="mt-4"
             />
           ) : view ? (
@@ -551,20 +530,21 @@ function CatalogRail({
   );
 }
 
-const SORT_OPTIONS = Object.entries(SORTS).map(([value, label]) => ({ value, label }));
-
 /** One choice from a row of chips. Pressing the chosen chip again keeps
  *  it, so the row always has one on. */
-function ChipChoice({
+function ChipChoice<V extends string>({
   label,
   options,
   value,
   onChange,
+  children,
 }: {
   label: string;
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (next: string) => void;
+  options: { value: V; label: string }[];
+  value: V;
+  onChange: (next: V) => void;
+  /** More controls for the same field, under the chips. */
+  children?: React.ReactNode;
 }) {
   return (
     <FilterField label={label}>
@@ -583,9 +563,57 @@ function ChipChoice({
           <ToggleGroupItem
             key={o.value}
             value={o.value}
-            className="aria-pressed:border-foreground/40 max-lg:h-11 max-lg:px-4"
+            className={CHIP}
           >
             {o.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {children}
+    </FilterField>
+  );
+}
+
+/** Chip classes shared by every row in the panel: a clear edge when on,
+ *  and the 44px floor on touch screens. */
+const CHIP = "aria-pressed:border-foreground/40 max-lg:h-11 max-lg:px-4";
+
+/** Any number of genres, all of which a title needs. Any genre clears
+ *  them, and stays on while none is picked. */
+function GenreChoice({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const full = value.length >= MAX_GENRES;
+  return (
+    <FilterField label="Genre" hint="A title needs every genre you pick.">
+      <ToggleGroup
+        multiple
+        value={value.length === 0 ? ["all"] : value}
+        onValueChange={(v: unknown[]) => {
+          const picked = v.filter((x): x is string => typeof x === "string");
+          if (picked.at(-1) === "all") return onChange([]);
+          onChange(picked.filter((x) => GENRES.some((g) => g.value === x)));
+        }}
+        variant="outline"
+        size="sm"
+        // Named by the field around it, so it is not read out twice.
+        className="w-full flex-wrap"
+      >
+        <ToggleGroupItem value="all" className={CHIP}>
+          Any genre
+        </ToggleGroupItem>
+        {GENRES.map((g) => (
+          <ToggleGroupItem
+            key={g.value}
+            value={g.value}
+            disabled={full && !value.includes(g.value)}
+            className={CHIP}
+          >
+            {g.label}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -593,8 +621,75 @@ function ChipChoice({
   );
 }
 
-/** The Filters on Explore: genre, year and sort for search results, then
- *  the lists' watched and anime choices, the same as on View more. */
+/** One end of a custom span of years: four digits or empty. */
+function YearInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (next: number | null) => void;
+}) {
+  const id = React.useId();
+  const [touched, setTouched] = React.useState(false);
+  const wrong = value != null && (value < MIN_YEAR || value > MAX_YEAR);
+  // A year half typed is not wrong yet, only once four digits are in or
+  // the field is left.
+  const shown = wrong && (value >= 1000 || touched);
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={4}
+        placeholder="Any"
+        value={value == null ? "" : String(value)}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
+          onChange(digits ? Number(digits) : null);
+        }}
+        onBlur={() => setTouched(true)}
+        aria-invalid={shown || undefined}
+        className="max-lg:h-11"
+      />
+    </div>
+  );
+}
+
+/** The custom span under the year chips. Either end may stay open. */
+function YearSpan({
+  from,
+  to,
+  onChange,
+}: {
+  from: number | null;
+  to: number | null;
+  onChange: (patch: { yearFrom?: number | null; yearTo?: number | null }) => void;
+}) {
+  const wrong = [from, to].some(
+    (y) => y != null && y >= 1000 && (y < MIN_YEAR || y > MAX_YEAR)
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-3">
+        <YearInput label="From" value={from} onChange={(yearFrom) => onChange({ yearFrom })} />
+        <YearInput label="To" value={to} onChange={(yearTo) => onChange({ yearTo })} />
+      </div>
+      <p className={cn("text-xs", wrong ? "text-destructive" : "text-muted-foreground")}>
+        {wrong
+          ? `Years run from ${MIN_YEAR} to ${MAX_YEAR}.`
+          : "Leave one end empty to keep it open."}
+      </p>
+    </div>
+  );
+}
+
+/** The Filters on Explore: genre, year and sort, which browse the catalog
+ *  or narrow a search, then the lists' watched and anime choices, the same
+ *  as on View more. */
 function ExploreFilterFields({
   value,
   onChange,
@@ -609,23 +704,30 @@ function ExploreFilterFields({
   return (
     <>
       <p className="-mb-2 text-xs text-muted-foreground">
-        Genre, year and sort narrow what a search finds.
+        With no search, these browse the whole catalog. With one, they narrow
+        what it finds.
       </p>
-      <ChipChoice
-        label="Genre"
-        options={GENRES}
-        value={value.explore.genre}
-        onChange={(genre) => set({ genre })}
+      <GenreChoice
+        value={value.explore.genres}
+        onChange={(genres) => set({ genres })}
       />
       <ChipChoice
         label="Year"
-        options={DECADE_OPTIONS}
+        options={DECADES}
         value={value.explore.decade}
         onChange={(decade) => set({ decade })}
-      />
+      >
+        {value.explore.decade === "custom" ? (
+          <YearSpan
+            from={value.explore.yearFrom}
+            to={value.explore.yearTo}
+            onChange={set}
+          />
+        ) : null}
+      </ChipChoice>
       <ChipChoice
         label="Sort by"
-        options={SORT_OPTIONS}
+        options={SORTS}
         value={value.explore.sort}
         onChange={(sort) => set({ sort })}
       />

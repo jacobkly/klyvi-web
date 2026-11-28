@@ -37,6 +37,10 @@ const search = vi.fn();
 vi.mock("@/lib/api/search", () => ({
   search: (...a: unknown[]) => search(...a),
 }));
+const discoverPage = vi.fn();
+vi.mock("@/lib/api/discover", () => ({
+  discoverPage: (...a: unknown[]) => discoverPage(...a),
+}));
 
 function media(title: string, tmdbId: number): MediaSummary {
   return {
@@ -199,6 +203,7 @@ describe("ExploreClient filters", () => {
     getMovieList.mockReset().mockResolvedValue([]);
     getTvList.mockReset().mockResolvedValue([]);
     getRankings.mockReset().mockResolvedValue([]);
+    discoverPage.mockReset().mockResolvedValue({ items: [], page: 1, totalPages: 1 });
     window.localStorage.clear();
     session.user = null;
     seen.value = { movies: new Set(), tv: new Set() };
@@ -228,13 +233,16 @@ describe("ExploreClient filters", () => {
       expect(screen.getAllByRole("button", { name: "Filters" }).length).toBeGreaterThan(0)
     );
     expect(JSON.parse(window.localStorage.getItem("klyvi:prefs") ?? "{}").exploreFilters).toEqual({
-      genre: "all",
+      genres: [],
       decade: "all",
-      sort: "relevance",
+      yearFrom: null,
+      yearTo: null,
+      sort: "popular",
+      media: "movie",
     });
   });
 
-  it("lists the years newest first, between Any year and Before 1990", async () => {
+  it("lists the years newest first, back to the 1970s, then Custom", async () => {
     const user = userEvent.setup();
     render(<ExploreClient />);
 
@@ -242,7 +250,76 @@ describe("ExploreClient filters", () => {
     const years = within(await screen.findByRole("group", { name: "Year" }))
       .getAllByRole("button")
       .map((b) => b.textContent);
-    expect(years).toEqual(["Any year", "2020s", "2010s", "2000s", "1990s", "Before 1990"]);
+    expect(years).toEqual([
+      "Any year",
+      "2020s",
+      "2010s",
+      "2000s",
+      "1990s",
+      "1980s",
+      "1970s",
+      "Before 1970",
+      "Custom",
+    ]);
+  });
+
+  it("offers every genre, Romance among them, and takes more than one", async () => {
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+
+    await user.click(screen.getAllByRole("button", { name: "Filters" })[0]);
+    const genre = within(await screen.findByRole("group", { name: "Genre" }));
+    expect(genre.getByRole("button", { name: "Any genre", pressed: true })).toBeInTheDocument();
+    expect(genre.getAllByRole("button")).toHaveLength(21);
+
+    await user.click(genre.getByRole("button", { name: "Romance" }));
+    await user.click(genre.getByRole("button", { name: "Comedy" }));
+    expect(genre.getByRole("button", { name: "Romance", pressed: true })).toBeInTheDocument();
+    expect(genre.getByRole("button", { name: "Comedy", pressed: true })).toBeInTheDocument();
+    expect(genre.getByRole("button", { name: "Any genre", pressed: false })).toBeInTheDocument();
+
+    // Any genre clears the picks.
+    await user.click(genre.getByRole("button", { name: "Any genre" }));
+    expect(genre.getByRole("button", { name: "Romance", pressed: false })).toBeInTheDocument();
+    expect(genre.getByRole("button", { name: "Any genre", pressed: true })).toBeInTheDocument();
+  });
+
+  it("takes a custom span of years, either end open", async () => {
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+
+    await user.click(screen.getAllByRole("button", { name: "Filters" })[0]);
+    expect(screen.queryByRole("textbox", { name: "From" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Custom" }));
+    await user.type(screen.getByRole("textbox", { name: "From" }), "19a65");
+    expect(screen.getByRole("textbox", { name: "From" })).toHaveValue("1965");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(discoverPage).toHaveBeenCalledWith(
+        "movie",
+        expect.objectContaining({ yearFrom: 1965, yearTo: null }),
+        1,
+        expect.anything()
+      )
+    );
+    expect(JSON.parse(window.localStorage.getItem("klyvi:prefs") ?? "{}").exploreFilters).toEqual(
+      expect.objectContaining({ decade: "custom", yearFrom: 1965, yearTo: null })
+    );
+  });
+
+  it("flags a year out of range once four digits are in", async () => {
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+
+    await user.click(screen.getAllByRole("button", { name: "Filters" })[0]);
+    await user.click(await screen.findByRole("button", { name: "Custom" }));
+    const to = screen.getByRole("textbox", { name: "To" });
+    await user.type(to, "180");
+    expect(to).not.toHaveAttribute("aria-invalid");
+    await user.type(to, "0");
+    expect(to).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Years run from 1870 to 2100.")).toBeInTheDocument();
   });
 
   it("asks the rails for lists without anime, and with it once let in", async () => {
@@ -350,5 +427,144 @@ describe("ExploreClient filters", () => {
       .map((a) => a.getAttribute("href"));
     expect(links).toEqual(["/explore/top-100-films", "/explore/top-100-tv"]);
     await waitFor(() => expect(getRankings).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("ExploreClient catalog", () => {
+  beforeEach(() => {
+    getMovieList.mockReset().mockResolvedValue([]);
+    getTvList.mockReset().mockResolvedValue([]);
+    getRankings.mockReset().mockResolvedValue([]);
+    search.mockReset();
+    discoverPage.mockReset().mockResolvedValue({
+      items: [media("Found Film", 11)],
+      page: 1,
+      totalPages: 1,
+    });
+    window.localStorage.clear();
+    session.user = null;
+    seen.value = { movies: new Set(), tv: new Set() };
+  });
+
+  function stored(exploreFilters: Record<string, unknown>) {
+    window.localStorage.setItem("klyvi:prefs", JSON.stringify({ exploreFilters }));
+  }
+
+  it("swaps the rails for one grid of the whole catalog when a filter is on", async () => {
+    stored({ genres: ["romance", "comedy"], decade: "1990", sort: "rating", media: "movie" });
+    render(<ExploreClient />);
+
+    expect(await screen.findAllByText("Found Film")).not.toHaveLength(0);
+    expect(screen.getByRole("region", { name: "Catalog" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Top films" })).toBeNull();
+    expect(
+      screen.getByText("Films with Romance and Comedy, from the 1990s, highest rated first.")
+    ).toBeInTheDocument();
+    expect(discoverPage).toHaveBeenCalledWith(
+      "movie",
+      { genres: [10749, 35], yearFrom: 1990, yearTo: 1999, sort: "rating", anime: false },
+      1,
+      expect.any(AbortSignal)
+    );
+  });
+
+  it("keeps the rails with no filter on", async () => {
+    render(<ExploreClient />);
+
+    expect(screen.getByRole("heading", { name: "Top films" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Catalog" })).toBeNull();
+    expect(discoverPage).not.toHaveBeenCalled();
+  });
+
+  it("switches to series with the genres TV files them under, and remembers it", async () => {
+    stored({ genres: ["scifi"], decade: "all", sort: "popular", media: "movie" });
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+    await screen.findAllByText("Found Film");
+
+    await user.click(screen.getByRole("tab", { name: "TV" }));
+    await waitFor(() =>
+      expect(discoverPage).toHaveBeenCalledWith(
+        "tv",
+        expect.objectContaining({ genres: [10765] }),
+        1,
+        expect.any(AbortSignal)
+      )
+    );
+    expect(JSON.parse(window.localStorage.getItem("klyvi:prefs") ?? "{}").exploreFilters.media).toBe(
+      "tv"
+    );
+  });
+
+  it("says so when series have no such genre, and offers films", async () => {
+    stored({ genres: ["romance"], decade: "all", sort: "popular", media: "tv" });
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+
+    expect(await screen.findByText("Series have no Romance genre")).toBeInTheDocument();
+    expect(discoverPage).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Show films" }));
+    await waitFor(() =>
+      expect(discoverPage).toHaveBeenCalledWith(
+        "movie",
+        expect.objectContaining({ genres: [10749] }),
+        1,
+        expect.any(AbortSignal)
+      )
+    );
+  });
+
+  it("brings the rails back on Clear filters, keeping films or TV", async () => {
+    stored({ genres: ["drama"], decade: "all", sort: "popular", media: "tv" });
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+    await screen.findAllByText("Found Film");
+
+    await user.click(
+      within(screen.getByRole("region", { name: "Catalog" })).getByRole("button", {
+        name: "Clear filters",
+      })
+    );
+    expect(await screen.findByRole("heading", { name: "Top films" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Catalog" })).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem("klyvi:prefs") ?? "{}").exploreFilters).toEqual({
+      genres: [],
+      decade: "all",
+      yearFrom: null,
+      yearTo: null,
+      sort: "popular",
+      media: "tv",
+    });
+  });
+
+  it("narrows a search by the filters instead, and offers to clear them", async () => {
+    stored({ genres: ["drama"], decade: "all", sort: "popular", media: "movie" });
+    search.mockResolvedValue({
+      movies: [
+        { ...media("Funny Film", 21), genreIds: [35], voteAverage: 7, voteCount: 500 },
+        { ...media("Sad Film", 22), genreIds: [18], voteAverage: 7, voteCount: 500 },
+      ],
+      tv: [],
+      people: [],
+    });
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+
+    await user.type(screen.getByRole("textbox"), "film");
+    expect(await screen.findAllByText("Sad Film")).not.toHaveLength(0);
+    expect(screen.queryByText("Funny Film")).toBeNull();
+    // The search takes over from the grid.
+    expect(screen.queryByRole("region", { name: "Catalog" })).toBeNull();
+
+    search.mockResolvedValue({
+      movies: [{ ...media("Funny Film", 21), genreIds: [35], voteAverage: 7, voteCount: 500 }],
+      tv: [],
+      people: [],
+    });
+    await user.type(screen.getByRole("textbox"), "s");
+    expect(await screen.findByText('Nothing found for "films"')).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findAllByText("Funny Film")).not.toHaveLength(0);
   });
 });

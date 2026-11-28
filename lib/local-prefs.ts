@@ -14,8 +14,24 @@ import type { FeedMedia } from "@/lib/types";
  * second browser gets the same choices.
  */
 
-/** Explore's genre, decade and sort, kept between visits. */
-export type ExploreFilters = { genre: string; decade: string; sort: string };
+/** The orders Explore can put a list in. */
+export type ExploreSort = "popular" | "rating" | "votes" | "newest" | "oldest" | "title";
+
+/** Explore's genres, years and sort, kept between visits. With no search
+ *  typed they browse the catalog, and with one they narrow it. A stored
+ *  value from an older build goes through normalizeExploreFilters. */
+export type ExploreFilters = {
+  /** Genre values from lib/explore-filters, all of which a title needs. */
+  genres: string[];
+  /** "all", a decade's first year ("1990"), "before1970" or "custom". */
+  decade: string;
+  /** The custom span, read only when decade is "custom". Null is open. */
+  yearFrom: number | null;
+  yearTo: number | null;
+  sort: ExploreSort;
+  /** Films or series in the catalog grid. Set by its tabs, not a filter. */
+  media: "movie" | "tv";
+};
 
 /** What a watched title does in a browse or top list. */
 export type WatchedFilter = "show" | "dim" | "hide";
@@ -51,7 +67,14 @@ export const DEFAULT_PREFS: Prefs = {
   combineLists: true,
   libraryView: "grid",
   findMedia: "all",
-  exploreFilters: { genre: "all", decade: "all", sort: "relevance" },
+  exploreFilters: {
+    genres: [],
+    decade: "all",
+    yearFrom: null,
+    yearTo: null,
+    sort: "popular",
+    media: "movie",
+  },
   // Watched titles dimmed by default: still there to find, but the unseen
   // ones stand out. Anime out by default: the lists are mostly live action,
   // and anime crowds the TV lists when it is in.

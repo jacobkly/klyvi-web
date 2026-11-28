@@ -129,13 +129,25 @@ export function FilterPanel<T>({
               )
             }
           />
-          <PopoverContent align="end" sideOffset={8} className="w-80 gap-6">
-            <div className="flex min-h-8 items-center justify-between">
+          {/* Held to the room under the button, so a long panel scrolls its
+              controls between a fixed title and fixed Save. It never moves
+              beside the button, where it would cover the page's top. The
+              scroll area reaches the panel's edges, so focus rings are not
+              clipped. */}
+          <PopoverContent
+            align="end"
+            sideOffset={8}
+            collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
+            className="max-h-(--available-height) w-80 gap-6"
+          >
+            <div className="flex min-h-8 shrink-0 items-center justify-between">
               <PopoverTitle>Filters</PopoverTitle>
               {resetButton}
             </div>
-            {body}
-            <div className="flex justify-end gap-2">
+            <div className="-mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1">
+              {body}
+            </div>
+            <div className="flex shrink-0 justify-end gap-2">
               <Button variant="ghost" onClick={() => setOpen(null)}>
                 Cancel
               </Button>

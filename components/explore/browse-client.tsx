@@ -13,7 +13,7 @@ import { getListPage } from "@/lib/api/catalog";
 import type { BrowseCategory } from "@/lib/browse-categories";
 import type { WatchedFilter } from "@/lib/local-prefs";
 import type { MediaSummary } from "@/lib/types";
-import { usePagedList } from "@/lib/use-paged-list";
+import { usePagedList, type FetchedPage } from "@/lib/use-paged-list";
 
 function keyOf(m: MediaSummary): string {
   return `${m.mediaType}:${m.tmdbId}`;
@@ -49,12 +49,6 @@ export function BrowseClient({ category }: { category: BrowseCategory }) {
   );
 }
 
-/**
- * Two pages up front, then the next page each time the end nears, with a
- * visible Load more button as the accessible fallback. The list ends at
- * TMDB's last page. A page can come back short or empty with anime left
- * out, so the end is the page count, never a short page.
- */
 function BrowseList({
   category,
   anime,
@@ -74,6 +68,40 @@ function BrowseList({
     },
     [category, anime]
   );
+  return (
+    <PagedGrid
+      fetchPage={fetchPage}
+      watched={watched}
+      empty={{
+        title: "Nothing here right now",
+        body: "This list came back empty. It refreshes as the catalog does.",
+      }}
+      action={{ label: "Back to Explore", href: "/explore" }}
+    />
+  );
+}
+
+/**
+ * Two pages up front, then the next page each time the end nears, with a
+ * visible Load more button as the accessible fallback. The list ends at
+ * TMDB's last page. A page can come back short or empty with anime left
+ * out, so the end is the page count, never a short page. Shared by View
+ * more and Explore's catalog grid.
+ */
+export function PagedGrid({
+  fetchPage,
+  watched,
+  empty,
+  action,
+}: {
+  /** Stable (a useCallback). Key the grid for a clean slate on a new list. */
+  fetchPage: (page: number, signal?: AbortSignal) => Promise<FetchedPage<MediaSummary>>;
+  watched: WatchedFilter;
+  /** What a list with no titles at all says. */
+  empty: { title: string; body: string };
+  /** Where an empty list, or one with every title hidden, points. */
+  action: { label: string; onClick?: () => void; href?: string };
+}) {
   const { state, loadMore, retry, sentinelRef } = usePagedList({
     fetchPage,
     keyOf,
@@ -117,13 +145,13 @@ function BrowseList({
       <div className="flex flex-1 items-center justify-center">
         <EmptyState
           icon={SearchX}
-          title={hidden ? "You have seen all of these" : "Nothing here right now"}
+          title={hidden ? "You have seen all of these" : empty.title}
           body={
             hidden
               ? "Every title on this list is one you have watched. Show watched titles in Filters to see them again."
-              : "This list came back empty. It refreshes as the catalog does."
+              : empty.body
           }
-          action={{ label: "Back to Explore", href: "/explore" }}
+          action={action}
         />
       </div>
     );

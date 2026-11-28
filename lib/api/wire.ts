@@ -417,6 +417,7 @@ export type WireSearchResult = {
   poster_path?: string | null;
   genre_ids?: number[];
   vote_average?: number;
+  vote_count?: number;
   // person
   profile_path?: string | null;
   known_for_department?: string;
