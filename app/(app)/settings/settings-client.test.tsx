@@ -11,6 +11,7 @@ const reloadProfile = vi.fn();
 let session: {
   profile: { username: string; avatarUrl: null } | null;
   profileFailed: boolean;
+  loading?: boolean;
 } = { profile: null, profileFailed: false };
 vi.mock("@/components/auth/auth-provider", () => ({
   useSession: () => ({
@@ -78,11 +79,49 @@ describe("SettingsClient", () => {
     window.history.replaceState(null, "", "/settings");
     render(<SettingsClient />);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Appearance" })[0]);
+    fireEvent.click(screen.getAllByRole("link", { name: "Appearance" })[0]);
     expect(screen.getByText("appearance form")).toBeTruthy();
     expect(window.location.search).toBe("?section=appearance");
 
     window.history.back();
     expect(await screen.findByText("profile form for jacob")).toBeTruthy();
+  });
+
+  it("holds a skeleton while the profile loads, with no placeholder name", () => {
+    session = { profile: null, profileFailed: false };
+    render(<SettingsClient />);
+    expect(screen.getByText("Loading your settings")).toBeTruthy();
+    expect(screen.queryByText(/profile form/)).toBeNull();
+    expect(screen.queryByText("Your account")).toBeNull();
+    expect(screen.queryByText("Signed in")).toBeNull();
+  });
+
+  it("makes each section a real link, and marks the open one as the page", () => {
+    session = { profile: { username: "jacob", avatarUrl: null }, profileFailed: false };
+    render(<SettingsClient initialSection="appearance" />);
+    const rail = screen.getByRole("navigation", { name: "Settings" });
+    const appearance = Array.from(rail.querySelectorAll("a")).find(
+      (a) => a.textContent === "Appearance"
+    );
+    expect(appearance?.getAttribute("href")).toBe("/settings?section=appearance");
+    expect(appearance?.getAttribute("aria-current")).toBe("page");
+    const current = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("aria-current") === "page");
+    // One in the rail, one in the phone tabs.
+    expect(current.map((a) => a.textContent)).toEqual(["Appearance", "Appearance"]);
+    const profile = screen.getAllByRole("link", { name: "Profile" })[0];
+    expect(profile.getAttribute("href")).toBe("/settings");
+  });
+
+  it("leaves a modified click to the browser, so a section opens in a new tab", () => {
+    session = { profile: { username: "jacob", avatarUrl: null }, profileFailed: false };
+    window.history.replaceState(null, "", "/settings");
+    render(<SettingsClient />);
+    fireEvent.click(screen.getAllByRole("link", { name: "Appearance" })[0], {
+      ctrlKey: true,
+    });
+    expect(screen.getByText("profile form for jacob")).toBeTruthy();
+    expect(window.location.search).toBe("");
   });
 });

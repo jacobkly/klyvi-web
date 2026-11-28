@@ -37,11 +37,11 @@ export function DeleteSection() {
     setBusy(true);
     deleteAccount()
       .then(() => {
-        toast("Your account has been deleted.");
+        toast("Your account has been deleted");
         void signOut();
       })
       .catch(() => {
-        toast("Could not delete the account. Try again.");
+        toast("Could not delete the account. Try again");
         setBusy(false);
       });
   }
@@ -49,7 +49,7 @@ export function DeleteSection() {
   return (
     <section>
       <SectionHeading>Delete account</SectionHeading>
-      <div className="mt-6 max-w-[440px] rounded-lg border border-destructive/40 p-5">
+      <div className="mt-6 max-w-[440px] rounded-lg border border-destructive/40 p-6">
         <p className="text-sm text-muted-foreground">
           Deletes your account, your library, your ratings, and your taste
           profile. There is no undo and no recovery period.

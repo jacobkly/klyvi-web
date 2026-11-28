@@ -1,5 +1,10 @@
-import * as React from "react";
+"use client";
 
+import * as React from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { resetPrefs, usePrefsSync, type Prefs } from "@/lib/local-prefs";
 import { cn } from "@/lib/utils";
 
 /** Section heading, one per settings pane. */
@@ -18,7 +23,7 @@ export function FieldStack({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("mt-6 flex max-w-[440px] flex-col gap-5", className)}>
+    <div className={cn("mt-6 flex max-w-[440px] flex-col gap-6", className)}>
       {children}
     </div>
   );
@@ -35,7 +40,7 @@ export function SettingRow({
   children,
 }: {
   title: string;
-  description?: string;
+  description?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
@@ -51,7 +56,62 @@ export function SettingRow({
   );
 }
 
-/** A quiet line about where a surface's settings are kept. One per surface. */
-export function SettingsNote({ children }: { children: React.ReactNode }) {
-  return <p className="text-xs text-muted-foreground">{children}</p>;
+/**
+ * Where this browser's choices stand against the account: saving, saved, or
+ * kept here because the save failed, with a way to try again. Only the
+ * failure is announced, so a screen reader is not told twice per toggle.
+ */
+export function PrefsSaveNote() {
+  const { status, retry } = usePrefsSync();
+  const failed = status === "failed";
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      {status === "saving" ? <p>Saving to your account</p> : null}
+      {status === "saved" ? (
+        <p>Saved to your account, so every browser you sign in on matches.</p>
+      ) : null}
+      <p role="status">
+        {failed ? "Kept on this browser. Could not save to your account." : null}
+      </p>
+      {failed ? (
+        <Button
+          variant="link"
+          size="xs"
+          className="hit-44 relative px-0"
+          onClick={retry}
+        >
+          Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The foot of a preferences pane: where its choices stand, and a quiet way
+ * back to the defaults for this pane alone.
+ */
+export function PrefsFooter({
+  keys,
+  done,
+}: {
+  keys: readonly (keyof Prefs)[];
+  done: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <PrefsSaveNote />
+      <Button
+        variant="ghost"
+        size="sm"
+        className="hit-44 relative"
+        onClick={() => {
+          resetPrefs(keys);
+          toast(done);
+        }}
+      >
+        Reset to defaults
+      </Button>
+    </div>
+  );
 }

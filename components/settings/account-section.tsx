@@ -59,7 +59,7 @@ function emailProvider(user: {
 }
 
 /**
- * Email, password and sign-out. The export lives in Import and export, so
+ * Email, password and sign-out. The export lives in Your data, so
  * this only points there (`onOpenData` switches the pane).
  */
 export function AccountSection({ onOpenData }: { onOpenData?: () => void }) {
@@ -238,11 +238,11 @@ export function AccountSection({ onOpenData }: { onOpenData?: () => void }) {
         <Separator />
 
         <SettingRow
-          title="Your data"
-          description="Download your library or everything Klyvi holds, in Import and export."
+          title="Download your data"
+          description="Your library, or everything Klyvi holds about you."
         >
           <Button variant="outline" size="sm" onClick={onOpenData}>
-            Go to Import and export
+            Go to Your data
           </Button>
         </SettingRow>
 

@@ -11,7 +11,8 @@ import type { FeedMedia } from "@/lib/types";
  * defaults in one place, and a change event so every subscribed control
  * stays live. It is the local copy of the account's settings: seeded from
  * the server on sign-in, and each change is pushed back (debounced), so a
- * second browser gets the same choices.
+ * second browser gets the same choices. A change that has not reached the
+ * account yet is marked, so a reload sends it instead of losing it.
  */
 
 /** The orders Explore can put a list in. */
@@ -133,24 +134,111 @@ export function readAllPrefs(): Prefs {
   return all;
 }
 
-// Server sync. Injected by the auth provider so this module stays free of
-// an import cycle and works untouched in tests that never set it.
-let pushFn: ((settings: Record<string, unknown>) => void) | null = null;
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
+// Server sync. The auth provider connects it on sign-in, so this module
+// stays free of an import cycle and works untouched in tests that never do.
 
-export function setPrefsPusher(
-  fn: ((settings: Record<string, unknown>) => void) | null
-): void {
-  pushFn = fn;
+/** Where the account copy stands. "off" while signed out. */
+export type PrefsSyncStatus = "off" | "saving" | "saved" | "failed";
+
+type Push = (settings: Record<string, unknown>) => Promise<unknown>;
+
+/** Holds the id of the account whose change has not been saved yet. */
+const UNSYNCED_KEY = "klyvi:prefs-unsynced";
+const SYNC_EVENT = "klyvi:prefs-sync";
+const PUSH_DELAY_MS = 800;
+
+let sync: { userId: string; push: Push } | null = null;
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+let syncStatus: PrefsSyncStatus = "off";
+// Bumped on every local change, so a push that finishes knows whether a
+// newer one is still waiting.
+let changes = 0;
+// Pushes run one after another, so an older blob never lands last.
+let inflight: Promise<void> | null = null;
+
+function setSyncStatus(next: PrefsSyncStatus): void {
+  if (syncStatus === next) return;
+  syncStatus = next;
+  window.dispatchEvent(new Event(SYNC_EVENT));
+}
+
+function unsyncedFor(): string | null {
+  try {
+    return window.localStorage.getItem(UNSYNCED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setUnsynced(userId: string | null): void {
+  try {
+    if (userId == null) window.localStorage.removeItem(UNSYNCED_KEY);
+    else window.localStorage.setItem(UNSYNCED_KEY, userId);
+  } catch {
+    // Without storage the marker cannot outlive the page. The push below
+    // still runs.
+  }
+}
+
+function cancelTimer(): void {
+  if (pushTimer != null) clearTimeout(pushTimer);
+  pushTimer = null;
+}
+
+function pushNow(): void {
+  cancelTimer();
+  const current = sync;
+  if (!current) return;
+  setSyncStatus("saving");
+  const run = async () => {
+    if (sync !== current) return;
+    const sent = changes;
+    try {
+      await current.push(readAllPrefs());
+    } catch {
+      if (sync === current) setSyncStatus("failed");
+      return;
+    }
+    // A change made while this one was in flight has its own push coming.
+    if (sync !== current || changes !== sent || pushTimer != null) return;
+    setUnsynced(null);
+    setSyncStatus("saved");
+  };
+  // With nothing in flight the request starts now, inside the caller. That
+  // matters on pagehide, where a later start may never happen.
+  const next = inflight ? inflight.then(run) : run();
+  inflight = next;
+  void next.finally(() => {
+    if (inflight === next) inflight = null;
+  });
 }
 
 function schedulePush(): void {
-  if (!pushFn) return;
-  if (pushTimer != null) clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    pushTimer = null;
-    pushFn?.(readAllPrefs());
-  }, 800);
+  if (!sync) return;
+  changes += 1;
+  setUnsynced(sync.userId);
+  setSyncStatus("saving");
+  cancelTimer();
+  pushTimer = setTimeout(pushNow, PUSH_DELAY_MS);
+}
+
+// A page that is closing or going to the background sends what is waiting
+// now rather than at the end of the pause.
+function flushPending(): void {
+  if (pushTimer != null) pushNow();
+}
+
+function onVisibility(): void {
+  if (document.visibilityState === "hidden") flushPending();
+}
+
+function onOnline(): void {
+  if (syncStatus === "failed") pushNow();
+}
+
+/** Try a failed save again. Does nothing while signed out. */
+export function retryPrefsSync(): void {
+  pushNow();
 }
 
 function writeBlob(next: Partial<Prefs>): void {
@@ -172,12 +260,20 @@ export function writePref<K extends keyof Prefs>(
   schedulePush();
 }
 
+/** Put the named prefs back to their defaults, as one change. */
+export function resetPrefs(keys: readonly (keyof Prefs)[]): void {
+  const next: Partial<Prefs> = { ...readAll() };
+  for (const key of keys) delete next[key];
+  writeBlob(next);
+  schedulePush();
+}
+
 /**
- * Seed local prefs from the server's settings blob on sign-in. Only known
- * keys are adopted, and this does NOT push back (it is server truth
- * arriving, not a user change), so it cannot loop with schedulePush.
+ * Adopt the server's settings blob. Only known keys are taken, and this does
+ * not push back (it is server truth arriving, not a user change), so it
+ * cannot loop with schedulePush.
  */
-export function seedPrefs(settings: Record<string, unknown>): void {
+function seed(settings: Record<string, unknown>): void {
   const known = Object.keys(DEFAULT_PREFS) as (keyof Prefs)[];
   const merged: Partial<Prefs> = { ...readAll() };
   for (const k of known) {
@@ -188,6 +284,44 @@ export function seedPrefs(settings: Record<string, unknown>): void {
   writeBlob(merged);
 }
 
+/**
+ * Start syncing with the signed-in account. Its settings are adopted, unless
+ * this browser holds a change of that account's that never reached it (the
+ * page closed inside the pause, or the save failed). Then the local copy is
+ * the newer one, so it is kept and sent.
+ */
+export function connectPrefs(
+  userId: string,
+  settings: Record<string, unknown>,
+  push: Push
+): void {
+  cancelTimer();
+  sync = { userId, push };
+  window.addEventListener("pagehide", flushPending);
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("online", onOnline);
+
+  const pending = unsyncedFor();
+  if (pending === userId) {
+    pushNow();
+    return;
+  }
+  // Another account's leftover is not this one's to send.
+  if (pending != null) setUnsynced(null);
+  seed(settings);
+  setSyncStatus("saved");
+}
+
+/** Stop syncing, on sign-out. A change still waiting stays marked. */
+export function disconnectPrefs(): void {
+  cancelTimer();
+  sync = null;
+  window.removeEventListener("pagehide", flushPending);
+  document.removeEventListener("visibilitychange", onVisibility);
+  window.removeEventListener("online", onOnline);
+  setSyncStatus("off");
+}
+
 function subscribe(listener: () => void): () => void {
   window.addEventListener(EVENT, listener);
   window.addEventListener("storage", listener);
@@ -195,6 +329,21 @@ function subscribe(listener: () => void): () => void {
     window.removeEventListener(EVENT, listener);
     window.removeEventListener("storage", listener);
   };
+}
+
+function subscribeSync(listener: () => void): () => void {
+  window.addEventListener(SYNC_EVENT, listener);
+  return () => window.removeEventListener(SYNC_EVENT, listener);
+}
+
+/** Where the account copy stands, and a way to try a failed save again. */
+export function usePrefsSync(): { status: PrefsSyncStatus; retry: () => void } {
+  const status = React.useSyncExternalStore(
+    subscribeSync,
+    () => syncStatus,
+    () => "off" as const
+  );
+  return { status, retry: retryPrefsSync };
 }
 
 /** Read-write hook for one preference, live across the app. */

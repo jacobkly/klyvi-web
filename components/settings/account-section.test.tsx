@@ -61,7 +61,7 @@ describe("AccountSection email and data", () => {
     render(<AccountSection onOpenData={onOpenData} />);
 
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Go to Import and export" }));
+    await user.click(screen.getByRole("button", { name: "Go to Your data" }));
     expect(onOpenData).toHaveBeenCalledTimes(1);
   });
 });

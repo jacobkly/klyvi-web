@@ -30,6 +30,15 @@ describe("DataSection export", () => {
   });
 });
 
+describe("DataSection lists", () => {
+  it("keeps clearing and deleting the lists here, with the account's data", () => {
+    render(<DataSection />);
+    expect(screen.getByRole("heading", { name: "Your data" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset film scores" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete TV list" })).toBeInTheDocument();
+  });
+});
+
 describe("DataSection import dialog", () => {
   it("opens, accepts a picked file, and shows it by name and size", async () => {
     const user = userEvent.setup();

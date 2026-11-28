@@ -16,11 +16,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+import { ListDangerZone } from "./list-danger";
 import { FieldStack, SectionHeading, SettingRow } from "./section";
 
 /** Runs a download and says so if it fails. */
 function download(run: () => Promise<void>) {
-  run().catch(() => toast("Could not prepare the download. Try again."));
+  run().catch(() => toast("Could not prepare the download. Try again"));
 }
 
 /**
@@ -50,10 +51,10 @@ function ImportDialog() {
         <ImportFlow
           onDone={(j) =>
             toast(
-              `Imported ${j.matched} of ${j.total}. ${j.unmatched} could not be matched.`
+              `Imported ${j.matched} of ${j.total}. ${j.unmatched} could not be matched`
             )
           }
-          onFailed={(j) => toast(j.error ?? "The import failed.")}
+          onFailed={(j) => toast(j.error ?? "The import failed")}
         />
       </DialogContent>
     </Dialog>
@@ -61,14 +62,14 @@ function ImportDialog() {
 }
 
 /**
- * Import, and the one export. CSV is the library for a spreadsheet. JSON is
- * everything Klyvi holds about the account, the same bundle a data request
- * would get.
+ * Import, the one export, and clearing the lists. CSV is the library for a
+ * spreadsheet. JSON is everything Klyvi holds about the account, the same
+ * bundle a data request would get.
  */
 export function DataSection() {
   return (
     <section>
-      <SectionHeading>Import and export</SectionHeading>
+      <SectionHeading>Your data</SectionHeading>
       <FieldStack>
         <div>
           <p className="text-sm font-medium text-foreground">
@@ -116,6 +117,8 @@ export function DataSection() {
             </Button>
           </SettingRow>
         </div>
+
+        <ListDangerZone />
       </FieldStack>
     </section>
   );

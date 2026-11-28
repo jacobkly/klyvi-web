@@ -130,17 +130,13 @@ describe("NotificationsSection", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("holds the switches until the account has loaded", () => {
+  it("shows no switch, on or off, until the account has loaded", () => {
     render(<NotificationsSection me={null} onSaved={vi.fn()} />);
-    // Base UI renders the switch as a span, so the state is in the aria.
-    expect(screen.getByRole("switch", { name: "Season premieres" })).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
-    expect(screen.getByRole("switch", { name: "Film releases" })).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
+    // A switch drawn before the account answers would claim a choice it
+    // does not know yet.
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByText("Season premieres")).toBeInTheDocument();
+    expect(screen.getByText("Film releases")).toBeInTheDocument();
   });
 
   it("offers no switch for things that do not exist, and keeps the email line", () => {

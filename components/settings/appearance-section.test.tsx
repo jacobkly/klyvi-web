@@ -1,34 +1,50 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readPref } from "@/lib/local-prefs";
+import { DEFAULT_PREFS, readPref, writePref } from "@/lib/local-prefs";
 
 import { AppearanceSection } from "./appearance-section";
+
+const toast = vi.fn();
+vi.mock("sonner", () => ({ toast: (...a: unknown[]) => toast(...a) }));
 
 describe("AppearanceSection", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    toast.mockReset();
   });
 
   it("saves the mode and accent picked from a swatch", async () => {
     const user = userEvent.setup();
     render(<AppearanceSection />);
-    await user.click(screen.getByRole("radio", { name: "light Blue" }));
+    await user.click(screen.getByRole("radio", { name: "Light, blue" }));
     expect(readPref("themeMode")).toBe("light");
     expect(readPref("themeAccent")).toBe("blue");
-    expect(screen.getByRole("radio", { name: "light Blue" })).toHaveAttribute(
+    expect(screen.getByRole("radio", { name: "Light, blue" })).toHaveAttribute(
       "aria-checked",
       "true"
     );
   });
 
+  it("offers the twelve themes as one choice", async () => {
+    const user = userEvent.setup();
+    render(<AppearanceSection />);
+    const theme = screen.getByRole("radiogroup", { name: "Theme" });
+    const swatches = within(theme).getAllByRole("radio");
+    expect(swatches).toHaveLength(12);
+    const checked = () =>
+      swatches.filter((r) => r.getAttribute("aria-checked") === "true");
+    expect(checked().map((r) => r.getAttribute("aria-label"))).toEqual(["Dark, violet"]);
+
+    await user.click(screen.getByRole("radio", { name: "Light, green" }));
+    expect(checked().map((r) => r.getAttribute("aria-label"))).toEqual(["Light, green"]);
+  });
+
   it("previews light on a light chip even inside the dark app", () => {
     render(<AppearanceSection />);
-    const lightRow = screen.getByRole("radiogroup", { name: "light accent" });
-    expect(lightRow.closest(".light")).not.toBeNull();
-    const darkRow = screen.getByRole("radiogroup", { name: "dark accent" });
-    expect(darkRow.closest(".dark")).not.toBeNull();
+    expect(screen.getByRole("radio", { name: "Light, violet" }).closest(".light")).not.toBeNull();
+    expect(screen.getByRole("radio", { name: "Dark, violet" }).closest(".dark")).not.toBeNull();
   });
 
   // #91: the options said Compact, Default and Large with no size attached.
@@ -51,6 +67,24 @@ describe("AppearanceSection", () => {
     expect(readPref("textSize")).toBe("large");
     await user.click(screen.getByRole("switch", { name: "Reduce motion" }));
     expect(readPref("reduceMotion")).toBe(true);
+  });
+
+  it("puts only the appearance back to its defaults", async () => {
+    writePref("themeMode", "light");
+    writePref("themeAccent", "red");
+    writePref("textSize", "large");
+    writePref("reduceMotion", true);
+    writePref("scoringSystem", "ten");
+    const user = userEvent.setup();
+    render(<AppearanceSection />);
+
+    await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    expect(readPref("themeMode")).toBe(DEFAULT_PREFS.themeMode);
+    expect(readPref("themeAccent")).toBe(DEFAULT_PREFS.themeAccent);
+    expect(readPref("textSize")).toBe(DEFAULT_PREFS.textSize);
+    expect(readPref("reduceMotion")).toBe(DEFAULT_PREFS.reduceMotion);
+    expect(readPref("scoringSystem")).toBe("ten");
+    expect(toast).toHaveBeenCalledWith("Appearance is back to its defaults");
   });
 
   it("no longer says the choices do nothing yet", () => {

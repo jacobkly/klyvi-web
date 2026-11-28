@@ -5,6 +5,7 @@ import { RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { ScoreValue } from "@/components/klyvi/score-value";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,19 +29,14 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
-  deleteTrackingScope,
-  listTracking,
-  resetScores,
-} from "@/lib/api/tracking";
-import { exportTracking } from "@/lib/api/users";
-import { usePref, type Prefs } from "@/lib/local-prefs";
-import {
-  STATUS_LABELS,
-  type MediaType,
-  type TrackingStatus,
-} from "@/lib/types";
+  DEFAULT_PREFS,
+  resetPrefs,
+  usePref,
+  type Prefs,
+} from "@/lib/local-prefs";
+import { STATUS_LABELS, type TrackingStatus } from "@/lib/types";
 
-import { FieldStack, SectionHeading, SettingRow, SettingsNote } from "./section";
+import { FieldStack, PrefsFooter, SectionHeading, SettingRow } from "./section";
 
 const SCORING: Record<Prefs["scoringSystem"], string> = {
   hundred: "100 point",
@@ -56,129 +52,30 @@ const ORDERS: Record<Prefs["listOrder"], string> = {
   added: "Last added",
 };
 
-/** Feed verbs per status, Klyvi's vocabulary rather than AniList's. */
-const ACTIVITY: { status: TrackingStatus; label: string }[] = [
-  { status: "watching", label: "Watching activity" },
-  { status: "planning", label: "Planning activity" },
-  { status: "completed", label: "Completed activity" },
-  { status: "rewatching", label: "Rewatching activity" },
-  { status: "paused", label: "Paused activity" },
-  { status: "dropped", label: "Dropped activity" },
-];
+const LAYOUTS: Record<Prefs["libraryView"], string> = {
+  grid: "Grid",
+  list: "List",
+  compact: "Compact",
+};
 
-/** "12 films", "1 season". */
-function countOf(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
+/** One activity switch per status, in the order statuses read everywhere. */
+const ACTIVITY = Object.keys(STATUS_LABELS) as TrackingStatus[];
 
-/**
- * A destructive action behind a confirmation that names exactly what is
- * destroyed. `onConfirm` returns the affected-row count for the toast.
- *
- * A whole-list delete also passes `count`, read when the dialog opens so the
- * button can say how much goes ("Delete 12 films"), and `backup`, a download
- * of the list to keep before it goes.
- */
-function DangerAction({
-  trigger,
-  title,
-  description,
-  confirmLabel,
-  onConfirm,
-  done,
-  count,
-  backup,
-}: {
-  trigger: string;
-  title: string;
-  description: string;
-  confirmLabel: string;
-  onConfirm: () => Promise<number>;
-  done: (affected: number) => string;
-  count?: {
-    load: () => Promise<number>;
-    label: (n: number) => string;
-    empty: string;
-  };
-  backup?: () => Promise<void>;
-}) {
-  const [open, setOpen] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  // null while it loads, or when it could not be read. The button then
-  // names the list instead of a number.
-  const [n, setN] = React.useState<number | null>(null);
+/** What Reset to defaults puts back on this pane. */
+const LIST_KEYS = [
+  "scoringSystem",
+  "listOrder",
+  "combineLists",
+  "libraryView",
+  "activityFeed",
+] as const satisfies readonly (keyof Prefs)[];
 
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next || !count) return;
-    setN(null);
-    count
-      .load()
-      .then(setN)
-      .catch(() => setN(null));
-  }
-
-  function run() {
-    setBusy(true);
-    onConfirm()
-      .then((affected) => {
-        toast(done(affected));
-        setOpen(false);
-      })
-      .catch(() => toast("Could not do that. Try again."))
-      .finally(() => setBusy(false));
-  }
-
-  const empty = n === 0;
-  const label = empty
-    ? "Nothing to delete"
-    : count && n != null
-      ? count.label(n)
-      : confirmLabel;
-
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogTrigger
-        className={buttonVariants({ variant: "destructive", size: "sm" })}
-      >
-        {trigger}
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {empty && count ? count.empty : description}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {backup && !empty ? (
-          <div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                backup().catch(() =>
-                  toast("Could not prepare the download. Try again.")
-                )
-              }
-            >
-              Download a copy first
-            </Button>
-          </div>
-        ) : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            className={buttonVariants({ variant: "destructive" })}
-            disabled={busy || empty}
-            onClick={run}
-          >
-            {label}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
+/** The filters other screens remember between visits. */
+const FILTER_KEYS = [
+  "exploreFilters",
+  "findMedia",
+  "browseFilters",
+] as const satisfies readonly (keyof Prefs)[];
 
 /**
  * Redo asks first, since it starts the rating deck over, and says plainly
@@ -220,6 +117,7 @@ export function ListsSection() {
   const [scoring, setScoring] = usePref("scoringSystem");
   const [order, setOrder] = usePref("listOrder");
   const [combine, setCombine] = usePref("combineLists");
+  const [layout, setLayout] = usePref("libraryView");
   const [feed, setFeed] = usePref("activityFeed");
 
   return (
@@ -238,20 +136,69 @@ export function ListsSection() {
         </SettingRow>
 
         <SettingRow
-          title="Redo my taste"
-          description="Runs the rating deck again. Your library is not touched."
+          title="Library layout"
+          description="How the library opens. Its view buttons change it too."
         >
-          <RedoTaste />
+          <Select
+            value={layout}
+            onValueChange={(v) =>
+              setLayout((v ?? DEFAULT_PREFS.libraryView) as Prefs["libraryView"])
+            }
+            items={LAYOUTS}
+          >
+            <SelectTrigger aria-label="Library layout" className="min-w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(LAYOUTS).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+
+        <SettingRow
+          title="Default list order"
+          description="How the library sorts before you touch it."
+        >
+          <Select
+            value={order}
+            onValueChange={(v) =>
+              setOrder((v ?? DEFAULT_PREFS.listOrder) as Prefs["listOrder"])
+            }
+            items={ORDERS}
+          >
+            <SelectTrigger aria-label="Default list order" className="min-w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(ORDERS).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </SettingRow>
 
         <SettingRow
           title="Scoring system"
-          description="Display only. Scores store as 0 to 100 underneath."
+          description={
+            <>
+              Changes how scores show, not what is saved. An 88 out of 100
+              shows as{" "}
+              <ScoreValue score={88} className="font-medium text-foreground" />.
+            </>
+          }
         >
           <Select
             value={scoring}
             onValueChange={(v) =>
-              setScoring((v ?? "hundred") as Prefs["scoringSystem"])
+              setScoring(
+                (v ?? DEFAULT_PREFS.scoringSystem) as Prefs["scoringSystem"]
+              )
             }
             items={SCORING}
           >
@@ -269,131 +216,57 @@ export function ListsSection() {
         </SettingRow>
 
         <SettingRow
-          title="Default list order"
-          description="How the library sorts before you touch it."
+          title="Redo my taste"
+          description="Runs the rating deck again. Your library is not touched."
         >
-          <Select
-            value={order}
-            onValueChange={(v) =>
-              setOrder((v ?? "updated") as Prefs["listOrder"])
-            }
-            items={ORDERS}
-          >
-            <SelectTrigger aria-label="Default list order" className="min-w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(ORDERS).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <RedoTaste />
         </SettingRow>
 
         <div>
-          <p className="text-sm font-medium text-foreground">
-            List activity creation
-          </p>
+          <p className="text-sm font-medium text-foreground">Recent activity</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Which statuses show up in recent activity on home and your
-            profile.
+            Which updates show on Home and your profile.
           </p>
-          <div className="mt-3 flex flex-col gap-2.5">
-            {ACTIVITY.map((a) => {
-              const checked = feed[a.status] ?? true;
-              return (
-                <Label
-                  key={a.status}
-                  className="flex cursor-pointer items-center gap-3 text-sm text-foreground"
-                >
-                  {/* The wrapping Label names it; an aria-label on top
-                      would double the accessible name. */}
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={(next) =>
-                      setFeed({ ...feed, [a.status]: next === true })
-                    }
-                  />
-                  {a.label}
-                </Label>
-              );
-            })}
+          <div className="mt-2 flex flex-col">
+            {ACTIVITY.map((status) => (
+              <Label
+                key={status}
+                className="min-h-11 cursor-pointer gap-3 font-normal text-foreground"
+              >
+                {/* The wrapping Label names it. An aria-label on top
+                    would double the accessible name. */}
+                <Checkbox
+                  checked={feed[status] ?? true}
+                  onCheckedChange={(next) =>
+                    setFeed({ ...feed, [status]: next === true })
+                  }
+                />
+                {STATUS_LABELS[status]}
+              </Label>
+            ))}
           </div>
         </div>
 
-        <SettingsNote>
-          Saved to your account, so every browser you sign in on matches.
-        </SettingsNote>
+        <SettingRow
+          title="Remembered filters"
+          description="Explore, Find and the top lists keep the filters you last used."
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              resetPrefs(FILTER_KEYS);
+              toast("Filters forgotten");
+            }}
+          >
+            Forget filters
+          </Button>
+        </SettingRow>
 
-        <div className="rounded-lg border border-destructive/40 p-5">
-          <p className="text-sm font-medium text-destructive">
-            Reset list scores
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Clears scores and keeps the entries.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <DangerAction
-              trigger="Reset film scores"
-              title="Reset every film score?"
-              description={`This clears every score on every film entry (${STATUS_LABELS.completed}, ${STATUS_LABELS.watching}, all of them). The entries stay. There is no undo.`}
-              confirmLabel="Reset scores"
-              onConfirm={() => resetScores("movie" as MediaType)}
-              done={(n) => `Cleared ${n} film ${n === 1 ? "score" : "scores"}.`}
-            />
-            <DangerAction
-              trigger="Reset TV scores"
-              title="Reset every TV score?"
-              description="This clears every score on every tracked season. The entries stay. There is no undo."
-              confirmLabel="Reset scores"
-              onConfirm={() => resetScores("season" as MediaType)}
-              done={(n) => `Cleared ${n} season ${n === 1 ? "score" : "scores"}.`}
-            />
-          </div>
-
-          <p className="mt-6 text-sm font-medium text-destructive">
-            Delete list
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Removes every entry, score, and note. This is the big one.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <DangerAction
-              trigger="Delete film list"
-              title="Delete your entire film list?"
-              description="Every tracked film, every score, every note, gone permanently. Your account and TV list stay. There is no undo."
-              confirmLabel="Delete film list"
-              onConfirm={() => deleteTrackingScope("movie" as MediaType)}
-              done={(n) => `Deleted ${n} film ${n === 1 ? "entry" : "entries"}.`}
-              count={{
-                load: () =>
-                  listTracking({ mediaType: "movie" }).then((l) => l.length),
-                label: (n) => `Delete ${countOf(n, "film", "films")}`,
-                empty: "Your film list is already empty.",
-              }}
-              backup={() => exportTracking("csv")}
-            />
-            <DangerAction
-              trigger="Delete TV list"
-              title="Delete your entire TV list?"
-              description="Every tracked season, every score, every note, gone permanently. Your account and film list stay. There is no undo."
-              confirmLabel="Delete TV list"
-              onConfirm={() => deleteTrackingScope("season" as MediaType)}
-              done={(n) =>
-                `Deleted ${n} season ${n === 1 ? "entry" : "entries"}.`
-              }
-              count={{
-                load: () =>
-                  listTracking({ mediaType: "season" }).then((l) => l.length),
-                label: (n) => `Delete ${countOf(n, "season", "seasons")}`,
-                empty: "Your TV list is already empty.",
-              }}
-              backup={() => exportTracking("csv")}
-            />
-          </div>
-        </div>
+        <PrefsFooter
+          keys={LIST_KEYS}
+          done="List settings are back to their defaults"
+        />
       </FieldStack>
     </section>
   );

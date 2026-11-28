@@ -307,7 +307,7 @@ const SECTIONS: ProseSection[] = [
         <ul>
           <li>
             <strong>Get a copy:</strong> Download JSON, in Settings under
-            Import and export, gives you one file with your account, library,
+            Your data, gives you one file with your account, library,
             ratings, interactions, notices, import results (titles that
             didn&apos;t match included), and taste profile. Your library is
             also available as CSV.

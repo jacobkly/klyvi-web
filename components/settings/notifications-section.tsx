@@ -3,6 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { updateMe } from "@/lib/api/users";
 import type { UserProfile } from "@/lib/types";
@@ -58,12 +59,17 @@ export function NotificationsSection({
       <FieldStack>
         {SWITCHES.map((s) => (
           <SettingRow key={s.key} title={s.title} description={s.description}>
-            <Switch
-              checked={chosen[s.key] ?? me?.[s.key] ?? true}
-              disabled={!me}
-              onCheckedChange={(next) => toggle(s.key, next)}
-              aria-label={s.title}
-            />
+            {me ? (
+              <Switch
+                checked={chosen[s.key] ?? me[s.key]}
+                onCheckedChange={(next) => toggle(s.key, next)}
+                aria-label={s.title}
+              />
+            ) : (
+              // Until the account answers, the choice is unknown, so no
+              // switch claims on or off.
+              <Skeleton aria-hidden="true" className="h-5 w-11 rounded-full" />
+            )}
           </SettingRow>
         ))}
 

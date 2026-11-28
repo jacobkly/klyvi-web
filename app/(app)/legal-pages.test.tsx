@@ -259,7 +259,7 @@ describe("the privacy page", () => {
     const text = privacy();
     expect(text).toMatch(/legal basis/i);
     expect(text).toMatch(/legitimate interests?/i);
-    expect(text).toMatch(/Download JSON, in Settings under\s+Import and export/);
+    expect(text).toMatch(/Download JSON, in Settings under\s+Your data/);
     expect(text).toMatch(/complain.{0,80}(regulator|data protection)/i);
   });
 

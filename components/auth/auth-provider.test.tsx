@@ -27,8 +27,8 @@ vi.mock("@/lib/api/users", () => ({
   updateMe: vi.fn(async () => ({})),
 }));
 vi.mock("@/lib/local-prefs", () => ({
-  seedPrefs: vi.fn(),
-  setPrefsPusher: vi.fn(),
+  connectPrefs: vi.fn(),
+  disconnectPrefs: vi.fn(),
 }));
 
 function Greeting() {
