@@ -30,4 +30,18 @@ describe("getFeed", () => {
       "/v1/reco/feed?media=tv",
     ]);
   });
+
+  it("ranks the feed for a mood, with or without a media filter", async () => {
+    await getFeed({ mood: "light" });
+    await getFeed({ media: "movie", mood: "short" });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      "/v1/reco/feed?mood=light",
+      "/v1/reco/feed?media=movie&mood=short",
+    ]);
+  });
+
+  it("sends no mood for any, so it shares the default feed", async () => {
+    await getFeed({ media: "all", mood: "any" });
+    expect(fetchMock.mock.calls[0][0]).toBe("/v1/reco/feed");
+  });
 });

@@ -56,6 +56,10 @@ export type SummaryKind = MediaType | "tv";
 /** The feed's `?media=` filter. `all` mixes films and series. */
 export type FeedMedia = "all" | "movie" | "tv";
 
+/** The feed's `?mood=` ranking. `any` is the plain feed. `short` holds films
+ *  only, so it never pairs with `tv`. */
+export type FeedMood = "any" | "short" | "slow" | "light" | "heavy" | "old";
+
 /** The minimum a poster card needs to render. */
 export type MediaSummary = {
   /** Internal media_index id. 0 for catalog cards that never carried one. */

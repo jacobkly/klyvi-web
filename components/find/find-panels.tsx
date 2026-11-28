@@ -441,8 +441,8 @@ export function PickPanel({
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    This is a pick people tend to agree on. Rate a few and Klyvi
-                    starts explaining why it picked things for you specifically.
+                    A popular pick people tend to agree on, not one drawn from
+                    your ratings. Picks that come from your taste say why here.
                   </p>
                 )}
 

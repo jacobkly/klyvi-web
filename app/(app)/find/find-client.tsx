@@ -22,32 +22,30 @@ import { mediaHref } from "@/lib/media-href";
 import { formatRuntime, formatSeasons } from "@/lib/mock-media";
 import { useReducedMotion } from "@/lib/motion";
 import { watchWindowPhrase } from "@/lib/time-of-day";
-import type { FeedMedia, Scored } from "@/lib/types";
+import type { FeedMedia, FeedMood, Scored } from "@/lib/types";
 
 const TIER_THRESHOLD = 20; // klyvi/docs/API.md: Tier 2 at >= 20 interactions.
 
 /**
- * Moods are honest client-side lenses over the feed, not server queries.
- * Each one reads only what the feed carries (runtime, genres, year, and the
- * keywords named in its reasons); a pick missing that data does not fit.
- * A films-only mood reads a runtime, which a whole show does not have.
+ * The moods the API ranks the feed by (`?mood=`). Each is its own ranking of
+ * the user's taste, topped up with popular titles of the mood when the taste
+ * runs short, so a set always fills. A films-only mood reads a runtime, which
+ * a whole show does not have.
  */
 const MOODS: {
-  id: string;
+  id: FeedMood;
   label: string;
-  /** What the lens reads, in a few words, for its tile. */
+  /** What the mood asks for, in a few words, for its tile. */
   hint: string;
-  /** A TMDB still, picked because its film fits the lens. */
+  /** A TMDB still, picked because its film fits the mood. */
   art: string;
   filmsOnly?: boolean;
-  fits: (s: Scored) => boolean;
 }[] = [
   {
     id: "any",
     label: "Anything",
     hint: "Your best matches",
     art: "/dyJvKsNs2KP8qQnAXbRwDjblViy.jpg", // Spirited Away
-    fits: () => true,
   },
   {
     id: "short",
@@ -55,44 +53,30 @@ const MOODS: {
     hint: "Fits in an evening",
     art: "/wRcm3iwi4BeMN59U4fjO7u3dOVI.jpg", // Run Lola Run
     filmsOnly: true,
-    fits: (s) => s.runtime != null && s.runtime <= 120,
   },
   {
     id: "slow",
     label: "Slow burn",
     hint: "Quiet drama over action",
     art: "/fWrq3u16gaBJ6nYNWcR3XaOhQPq.jpg", // Paris, Texas
-    fits: (s) =>
-      s.reasons.some(
-        (r) =>
-          r.kind === "keyword" && /slow.?burn|psychological/i.test(r.name ?? "")
-      ) ||
-      (s.genres.includes("Drama") && !s.genres.includes("Action")),
   },
   {
     id: "light",
     label: "Something light",
     hint: "Comedy and romance",
     art: "/jK65srQczOKTpW62wPxwwKztGgE.jpg", // The Grand Budapest Hotel
-    fits: (s) =>
-      s.genres.some((g) => ["Comedy", "Romance", "Family", "Animation"].includes(g)) &&
-      !s.genres.includes("Horror"),
   },
   {
     id: "heavy",
     label: "Heavy",
     hint: "Drama, crime, war",
     art: "/9UAKA6ceZi6TgQwTAAMt7DWwYPI.jpg", // There Will Be Blood
-    fits: (s) =>
-      s.genres.some((g) => ["Drama", "War", "Crime", "Thriller"].includes(g)) &&
-      !s.genres.includes("Comedy"),
   },
   {
     id: "old",
     label: "Twentieth century",
     hint: "Made before 2000",
     art: "/87wqeMeUeMRLjsE1IWNKJcPlpuC.jpg", // Casablanca
-    fits: (s) => s.year != null && s.year < 2000,
   },
 ];
 
@@ -111,8 +95,7 @@ type Phase =
       kind: "ready";
       picks: Scored[];
       index: number;
-      /** The rest of the feed that fits, which refills the set as picks
-       *  leave it. */
+      /** The rest of the feed, which refills the set as picks leave it. */
       reserve: Scored[];
       /** How many picks were asked for. */
       size: number;
@@ -265,14 +248,13 @@ export function FindClient({
       const m = MOODS.find((x) => x.id === mood) ?? MOODS[0];
       // A films-only mood asks for the films feed, so every slot is a
       // candidate instead of the share a mixed feed leaves to films.
-      const feed = await getFeed({ media: m.filmsOnly ? "movie" : media });
-      const fits = feed.filter(m.fits);
-      const picks = fits.slice(0, count);
+      const feed = await getFeed({ media: m.filmsOnly ? "movie" : media, mood: m.id });
+      const picks = feed.slice(0, count);
       setPhase({
         kind: "ready",
         picks,
         index: 0,
-        reserve: fits.slice(count),
+        reserve: feed.slice(count),
         size: count,
       });
       sawPick(picks[0]);
@@ -479,7 +461,7 @@ export function FindClient({
           <EmptyState
             icon={Sparkles}
             title="Nothing fits that mood right now"
-            body="The current picks do not match this lens. Loosen it and something surfaces."
+            body="Klyvi ran out of titles for this mood. Try another one, or show anything."
             action={{
               label: "Show anything",
               onClick: () => {

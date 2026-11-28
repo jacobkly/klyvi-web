@@ -370,7 +370,7 @@ describe("FindClient", () => {
     fireEvent.click(screen.getByRole("button", { name: /Find something/ }));
 
     await screen.findByRole("heading", { name: "Memories of Murder" });
-    expect(getFeed).toHaveBeenCalledWith({ media: "all" });
+    expect(getFeed).toHaveBeenCalledWith({ media: "all", mood: "any" });
   });
 
   it("asks for shows only when TV is chosen, and remembers the choice", async () => {
@@ -380,7 +380,7 @@ describe("FindClient", () => {
     fireEvent.click(screen.getByRole("button", { name: /Find something/ }));
 
     await screen.findByRole("heading", { name: "Game of Thrones" });
-    expect(getFeed).toHaveBeenCalledWith({ media: "tv" });
+    expect(getFeed).toHaveBeenCalledWith({ media: "tv", mood: "any" });
     first.unmount();
     // A new visit, rather than Back to the picks.
     window.history.pushState(null, "", "/find");
@@ -407,12 +407,13 @@ describe("FindClient", () => {
   });
 
   it("asks for the films feed for Under 2 hours, even with All chosen", async () => {
+    getFeed.mockResolvedValue([FEED[3]]);
     render(<FindClient />);
     fireEvent.click(screen.getByRole("button", { name: "Under 2 hours" }));
     fireEvent.click(screen.getByRole("button", { name: /Find something/ }));
 
     await screen.findByRole("heading", { name: "City of God" });
-    expect(getFeed).toHaveBeenCalledWith({ media: "movie" });
+    expect(getFeed).toHaveBeenCalledWith({ media: "movie", mood: "short" });
   });
 
   it("shows the pick's synopsis, genres, and runtime straight from the feed", async () => {
@@ -426,47 +427,37 @@ describe("FindClient", () => {
     expect(getMovie).not.toHaveBeenCalled();
   });
 
-  it("filters a mood with one feed request and no per-pick lookups", async () => {
+  it("asks the API for the mood and shows its picks in its order", async () => {
     render(<FindClient />);
-    fireEvent.click(screen.getByRole("button", { name: "Under 2 hours" }));
+    fireEvent.click(screen.getByRole("button", { name: "Something light" }));
     fireEvent.click(screen.getByRole("button", { name: /Find something/ }));
 
+    // The API ranks the mood, so every pick it sends is a candidate.
     expect(
-      await screen.findByRole("heading", { name: "City of God" })
+      await screen.findByRole("heading", { name: "Memories of Murder" })
     ).toBeInTheDocument();
-    // Only the 118-minute film fits, so the set is a single pick.
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      /^Your pick for/
+      /^Your 4 picks for/
     );
     expect(getFeed).toHaveBeenCalledTimes(1);
+    expect(getFeed).toHaveBeenCalledWith({ media: "all", mood: "light" });
     expect(getMovie).not.toHaveBeenCalled();
   });
 
-  it("reads the slow-burn lens from the feed's genres and reasons", async () => {
+  it("says a popular pick the API filled in is not drawn from the ratings", async () => {
     getFeed.mockResolvedValue([
-      pick({
-        mediaId: 5,
-        tmdbId: 155,
-        title: "The Dark Knight",
-        genres: ["Action", "Drama"],
-        reasons: [{ kind: "keyword", id: 9826, name: "slow burn" }],
-      }),
-      pick({
-        mediaId: 6,
-        tmdbId: 562,
-        title: "Die Hard",
-        genres: ["Action", "Thriller"],
-      }),
+      pick({ mediaId: 6, tmdbId: 562, title: "Die Hard", genres: ["Action", "Thriller"] }),
     ]);
     render(<FindClient />);
     fireEvent.click(screen.getByRole("button", { name: "Slow burn" }));
     fireEvent.click(screen.getByRole("button", { name: /Find something/ }));
 
     expect(
-      await screen.findByRole("heading", { name: "The Dark Knight" })
+      await screen.findByRole("heading", { name: "Die Hard" })
     ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Die Hard" })).toBeNull();
-    expect(getMovie).not.toHaveBeenCalled();
+    expect(screen.getByText(/not one drawn from/)).toBeInTheDocument();
+    expect(screen.queryByText("Why this one")).toBeNull();
+    expect(getFeed).toHaveBeenCalledWith({ media: "all", mood: "slow" });
   });
 
   it("answers a show's save at once, before the season is known", async () => {
@@ -508,13 +499,13 @@ describe("FindClient", () => {
     fireEvent.click(screen.getByRole("button", { name: /Find something/ }));
     await screen.findByRole("heading", { name: "Memories of Murder" });
     fireEvent.keyDown(window, { key: "ArrowRight" });
-    await screen.findByRole("heading", { name: "Mulholland Drive" });
+    await screen.findByRole("heading", { name: "Parasite" });
     // The page goes away while its history entry stays.
     unmount();
     getFeed.mockClear();
 
     render(<FindClient />);
-    expect(screen.getByRole("heading", { name: "Mulholland Drive" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Parasite" })).toBeInTheDocument();
     expect(getFeed).not.toHaveBeenCalled();
   });
 
