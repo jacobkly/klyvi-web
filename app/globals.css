@@ -78,28 +78,36 @@
 }
 
 /* .light scopes the light tokens under a dark page too (the settings
-   preview chip). On html it matches :root and changes nothing. */
+   preview chip). On html it matches :root and changes nothing.
+   Light is iOS style grouped gray: the page is #F2F2F7 on the zinc hue and
+   cards and popovers stay white, so a surface lifts off the page by
+   lightness the way it does in the dark. Text is zinc 900 rather than near
+   black, which is softer on the gray and still 15.9:1. Hairlines are the
+   foreground at low alpha, so they read the same on the page and on a card. */
 :root,
 .light {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
+  --background: oklch(0.963 0.006 286);
+  --foreground: oklch(0.21 0.006 285.885);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
+  --card-foreground: oklch(0.21 0.006 285.885);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
+  --popover-foreground: oklch(0.21 0.006 285.885);
   --primary: oklch(0.491 0.27 292.581);
   --primary-foreground: oklch(0.969 0.016 293.756);
-  --secondary: oklch(0.967 0.001 286.375);
+  /* Fills one step darker than the page, so a chip or a hover still shows
+     on the gray. */
+  --secondary: oklch(0.923 0.006 286);
   --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  /* Darker than the preset's 0.552, which measured 4.39:1 on --muted (the
-     "+N" chips) once light mode shipped. 0.53 gives 4.81:1 there. */
-  --muted-foreground: oklch(0.53 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
+  --muted: oklch(0.923 0.006 286);
+  /* 4.69:1 on --muted (the "+N" chips), 5.29:1 on the page and 5.89:1 on a
+     card. The old 0.53 fell to 4.22:1 on the darker fill. */
+  --muted-foreground: oklch(0.505 0.016 285.938);
+  --accent: oklch(0.923 0.006 286);
   --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
+  /* 4.88:1 on the page. The old 0.577 measured 4.28:1 on the gray. */
+  --destructive: oklch(0.55 0.22 27.325);
+  --border: oklch(0.21 0.006 285.885 / 10%);
+  --input: oklch(0.21 0.006 285.885 / 12%);
   /* Ring is violet, not the preset's neutral grey. The preset's light ring
      also measured 2.62:1 on white, under the 3:1 floor for UI glyphs. */
   --ring: oklch(0.491 0.27 292.581);
@@ -119,7 +127,7 @@
   --violet-text: oklch(0.491 0.27 292.581);
   --status-watching: oklch(0.491 0.27 292.581);
   --status-completed: oklch(0.52 0.13 162);
-  --status-planning: oklch(0.552 0.016 285.938);
+  --status-planning: oklch(0.505 0.016 285.938);
   --status-paused: oklch(0.52 0.12 75);
   --status-dropped: oklch(0.55 0.2 25);
   /* Accent theme previews (settings > appearance). Preview swatches only
@@ -145,37 +153,41 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   /* Toasts sit this far from the bottom: clear of the tab bar on phones. */
   --toast-bottom: 24px;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.21 0.006 285.885);
   --sidebar-primary: oklch(0.541 0.281 293.009);
   --sidebar-primary-foreground: oklch(0.969 0.016 293.756);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
+  --sidebar-accent: oklch(0.923 0.006 286);
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
+  --sidebar-border: oklch(0.21 0.006 285.885 / 10%);
   --sidebar-ring: oklch(0.705 0.015 286.067);
+
+  /* Light glass, frosted white. Nothing behind is darkened (brightness(1)
+     is a no-op) and the fill is the card's white, not the page's gray, so
+     glass lifts off the page like a card. 91% is what holds the floors
+     over pure black art: muted text at 4.81:1 and the violet tab label on
+     its tint at 4.56:1 (app/glass.test.ts). The top edge is white, a lit
+     rim wherever art passes under. */
+  --glass-bg: color-mix(in oklab, var(--card) 91%, transparent);
+  --glass-bg-solid: color-mix(in oklab, var(--card) 97%, transparent);
+  --glass-border: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --glass-edge: color-mix(in oklab, var(--card) 80%, transparent);
+  --glass-tone: 1;
 }
 
 /* Glass, the floating layer's material (feat/glass trial). Bars, menus,
    dialogs, sheets and toasts float over the content and frost what passes
    under them. One place defines it: components use `.glass` and never set
-   their own blur.
-   How it stays legible: the backdrop is blurred, saturated and darkened to
-   half brightness, then 65% of the page's near-black goes over it. A third of
-   the art's colour shows through, yet muted text over pure white art still
-   measures 4.85:1 (app/glass.test.ts holds the floor).
+   their own blur. Each theme sets its own recipe (light above, dark in
+   .dark), and this block holds what they share.
    The top edge catches light, which is what makes it read as a pane. No
-   shadow: Dark Room's elevation is lightness, and box-shadow would clobber
-   ring borders. */
+   shadow: elevation is lightness, and box-shadow would clobber ring
+   borders. */
 :root {
   --tint-rose: oklch(0.55 0.2 10);
   --tint-sky: oklch(0.55 0.15 235);
   --tint-amber: oklch(0.6 0.15 65);
-  --glass-bg: color-mix(in oklab, var(--background) 65%, transparent);
-  --glass-bg-solid: color-mix(in oklab, var(--background) 97%, transparent);
-  --glass-border: color-mix(in oklab, var(--foreground) 12%, transparent);
-  --glass-edge: color-mix(in oklab, var(--foreground) 24%, transparent);
   --glass-blur: 24px;
-  --glass-tone: 0.5;
   /* The fill for surfaces that take a colour variable rather than the class
      (the toaster): solid unless blur is supported and wanted. */
   --glass-fill: var(--glass-bg-solid);
@@ -298,6 +310,16 @@ body:has(
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.552 0.016 285.938);
+
+  /* Dark glass. The backdrop is blurred, saturated and darkened to half
+     brightness, then 65% of the page's near-black goes over it. A third of
+     the art's colour shows through, yet muted text over pure white art
+     still measures 4.85:1 (app/glass.test.ts holds the floor). */
+  --glass-bg: color-mix(in oklab, var(--background) 65%, transparent);
+  --glass-bg-solid: color-mix(in oklab, var(--background) 97%, transparent);
+  --glass-border: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --glass-edge: color-mix(in oklab, var(--foreground) 24%, transparent);
+  --glass-tone: 0.5;
 }
 
 /* Accent themes (settings > appearance). Violet is the default and needs no
