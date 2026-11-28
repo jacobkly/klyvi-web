@@ -2,7 +2,23 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MediaSummary } from "@/lib/types";
+import type { MediaSummary, Watched } from "@/lib/types";
+
+const session = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  loading: false,
+}));
+vi.mock("@/components/auth/auth-provider", () => ({
+  useSession: () => session,
+}));
+
+const seen = vi.hoisted(() => ({
+  value: { movies: new Set<number>(), tv: new Set<number>() } as Watched,
+}));
+vi.mock("@/components/klyvi/watched-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/klyvi/watched-provider")>()),
+  useWatched: () => seen.value,
+}));
 
 import { ExploreClient } from "./explore-client";
 
@@ -184,6 +200,8 @@ describe("ExploreClient filters", () => {
     getTvList.mockReset().mockResolvedValue([]);
     getRankings.mockReset().mockResolvedValue([]);
     window.localStorage.clear();
+    session.user = null;
+    seen.value = { movies: new Set(), tv: new Set() };
   });
 
   // Both openers are in the page, the sheet for phones first and the panel
@@ -254,9 +272,72 @@ describe("ExploreClient filters", () => {
       page: 1,
     });
     expect(JSON.parse(window.localStorage.getItem("klyvi:prefs") ?? "{}").browseFilters).toEqual({
-      watched: "show",
+      watched: "dim",
       anime: true,
     });
+  });
+
+  it("dims watched titles in the lists by default, and marks them", async () => {
+    session.user = { id: "u1" };
+    seen.value = { movies: new Set([1]), tv: new Set() };
+    getMovieList.mockImplementation(async (type: string) =>
+      type === "trending" ? [media("Seen Film", 1), media("New Film", 5)] : []
+    );
+    const { container } = render(<ExploreClient />);
+
+    expect(await screen.findAllByText("Seen Film")).not.toHaveLength(0);
+    expect(screen.getAllByRole("img", { name: "Watched" })).toHaveLength(1);
+    expect(container.querySelector("[data-dim-watched]")).not.toBeNull();
+  });
+
+  it("offers the watched choice signed in, and hiding takes them out of the rails", async () => {
+    session.user = { id: "u1" };
+    seen.value = { movies: new Set([1]), tv: new Set() };
+    getMovieList.mockImplementation(async (type: string) =>
+      type === "trending" ? [media("Seen Film", 1), media("New Film", 5)] : []
+    );
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+    expect(await screen.findAllByText("Seen Film")).not.toHaveLength(0);
+
+    await user.click(screen.getAllByRole("button", { name: "Filters" })[0]);
+    expect(await screen.findByRole("group", { name: "Watched" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryAllByText("Seen Film")).toHaveLength(0));
+    expect(screen.getAllByText("New Film").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Filters (1)" }).length).toBeGreaterThan(0);
+    expect(JSON.parse(window.localStorage.getItem("klyvi:prefs") ?? "{}").browseFilters).toEqual({
+      watched: "hide",
+      anime: false,
+    });
+  });
+
+  it("has no watched choice signed out", async () => {
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+
+    await user.click(screen.getAllByRole("button", { name: "Filters" })[0]);
+    expect(await screen.findByRole("switch")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Watched" })).toBeNull();
+  });
+
+  it("leaves search results undimmed, only marked", async () => {
+    session.user = { id: "u1" };
+    seen.value = { movies: new Set([7]), tv: new Set() };
+    search.mockResolvedValue({
+      movies: [{ ...media("Searched Film", 7), genreIds: [] }],
+      tv: [],
+      people: [],
+    });
+    const user = userEvent.setup();
+    render(<ExploreClient />);
+
+    await user.type(screen.getByRole("textbox"), "searched");
+    expect(await screen.findAllByText("Searched Film")).not.toHaveLength(0);
+    const mark = screen.getAllByRole("img", { name: "Watched" }).at(-1)!;
+    expect(mark.closest("[data-dim-watched]")).toBeNull();
   });
 
   it("shows the top films and series side by side, each with View all", async () => {

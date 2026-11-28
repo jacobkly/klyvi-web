@@ -2,9 +2,9 @@
 
 import * as React from "react";
 
-import { useBrowseFilters } from "@/components/explore/browse-filters";
+import { useBrowseFilters, visibleTitles } from "@/components/explore/browse-filters";
 import { RankedRow } from "@/components/explore/ranked-row";
-import { isWatched, useWatched } from "@/components/klyvi/watched-provider";
+import { useWatched } from "@/components/klyvi/watched-provider";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -22,9 +22,10 @@ function keyOf(r: Ranking): string {
 
 /**
  * A public top list, live from GET /v1/rankings/{kind}, ranked with or
- * without anime as the Filters say. `limit` caps the rows for Explore's
- * preview. Without it the list pages on as the end nears, 100 at a time and
- * 1,000 deep, and watched titles show, dim or hide as asked.
+ * without anime as the Filters say, and watched titles show, dim or hide as
+ * asked. `limit` caps the rows for Explore's preview, counted after hiding,
+ * so it stays full. Without it the list pages on as the end nears, 100 at a
+ * time and 1,000 deep.
  */
 export function RankingList({
   kind,
@@ -41,8 +42,7 @@ export function RankingList({
       kind={kind}
       limit={limit}
       anime={filters.anime}
-      // The preview stays ten rows, so it only marks what is watched.
-      watched={limit ? "show" : filters.watched}
+      watched={filters.watched}
     />
   );
 }
@@ -61,7 +61,9 @@ function RankingPages({
   const fetchPage = React.useCallback(
     async (page: number, signal?: AbortSignal) => {
       const items = await getRankings(kind, signal, { anime, page });
-      if (limit) return { items: items.slice(0, limit), last: true };
+      // The preview keeps the whole first page, so it can still fill its
+      // rows once watched titles are hidden.
+      if (limit) return { items, last: true };
       return {
         items,
         last: items.length < RANKING_PAGE_SIZE || page >= RANKING_MAX_PAGE,
@@ -102,10 +104,11 @@ function RankingPages({
   }
 
   const { done, loadingMore } = state;
-  const items =
-    watched === "hide"
-      ? state.items.filter((r) => !isWatched(watchedIds, media, r.tmdbId))
-      : state.items;
+  const shown = visibleTitles(state.items, watched, watchedIds, (r) => ({
+    mediaType: media,
+    tmdbId: r.tmdbId,
+  }));
+  const items = limit ? shown.slice(0, limit) : shown;
 
   if (items.length === 0 && done) {
     return (

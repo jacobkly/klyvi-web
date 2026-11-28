@@ -202,9 +202,29 @@ describe("BrowseClient", () => {
     expect(container.querySelector("[data-dim-watched]")).not.toBeNull();
   });
 
-  it("shows every title signed out, whatever the stored filter says", async () => {
+  it("dims watched titles when nothing is stored", async () => {
+    session.user = { id: "u1" };
+    seen.value = { movies: new Set([1]), tv: new Set() };
+    serve({ 1: page(1, 20), 2: page(21, 40) });
+    const { container } = render(<BrowseClient category={CATEGORY} />);
+
+    expect(await screen.findByText("Film 1")).toBeInTheDocument();
+    expect(container.querySelector("[data-dim-watched]")).not.toBeNull();
+  });
+
+  it("hides nothing signed out, whatever the stored filter says", async () => {
     seen.value = { movies: new Set([1]), tv: new Set() };
     writePref("browseFilters", { watched: "hide", anime: false });
+    serve({ 1: page(1, 20), 2: page(21, 40) });
+    render(<BrowseClient category={CATEGORY} />);
+
+    expect(await screen.findByText("Film 1")).toBeInTheDocument();
+  });
+
+  it("shows watched titles undimmed when asked", async () => {
+    session.user = { id: "u1" };
+    seen.value = { movies: new Set([1]), tv: new Set() };
+    writePref("browseFilters", { watched: "show", anime: false });
     serve({ 1: page(1, 20), 2: page(21, 40) });
     const { container } = render(<BrowseClient category={CATEGORY} />);
 

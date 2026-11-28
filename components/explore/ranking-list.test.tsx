@@ -132,15 +132,31 @@ describe("RankingList", () => {
     expect(screen.queryByText("Parasite")).toBeNull();
   });
 
-  it("keeps watched titles in the preview, marked", async () => {
+  it("dims watched titles in the preview by default, marked", async () => {
     session.user = { id: "u1" };
     seen.value = { movies: new Set([10]), tv: new Set() };
-    writePref("browseFilters", { watched: "hide", anime: false });
     getRankings.mockResolvedValue([ranking(1, "Parasite"), ranking(2, "Whiplash")]);
-    render(<RankingList kind="movies" limit={10} />);
+    const { container } = render(<RankingList kind="movies" limit={10} />);
 
     expect(await screen.findByText("Parasite")).toBeInTheDocument();
     expect(screen.getAllByRole("img", { name: "Watched" })).toHaveLength(1);
+    expect(container.querySelector("[data-dim-watched]")).not.toBeNull();
+  });
+
+  it("hides watched titles in the preview too, and keeps it full", async () => {
+    session.user = { id: "u1" };
+    seen.value = { movies: new Set([10]), tv: new Set() };
+    writePref("browseFilters", { watched: "hide", anime: false });
+    getRankings.mockResolvedValue([
+      ranking(1, "Parasite"),
+      ranking(2, "Whiplash"),
+      ranking(3, "Dune"),
+    ]);
+    render(<RankingList kind="movies" limit={2} />);
+
+    expect(await screen.findByText("Whiplash")).toBeInTheDocument();
+    expect(screen.getByText("Dune")).toBeInTheDocument();
+    expect(screen.queryByText("Parasite")).toBeNull();
   });
 
   it("offers a retry that refetches after a failure", async () => {

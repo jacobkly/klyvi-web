@@ -3,10 +3,10 @@
 import * as React from "react";
 import { SearchX } from "lucide-react";
 
-import { useBrowseFilters } from "@/components/explore/browse-filters";
+import { useBrowseFilters, visibleTitles } from "@/components/explore/browse-filters";
 import { EmptyState } from "@/components/klyvi/empty-state";
 import { PosterCard } from "@/components/klyvi/poster-card";
-import { isWatched, useWatched } from "@/components/klyvi/watched-provider";
+import { useWatched } from "@/components/klyvi/watched-provider";
 import { Button } from "@/components/ui/button";
 import { PosterCardSkeleton } from "@/components/klyvi/skeletons";
 import { getListPage } from "@/lib/api/catalog";
@@ -109,10 +109,7 @@ function BrowseList({
   }
 
   const { done, loadingMore } = state;
-  const items =
-    watched === "hide"
-      ? state.items.filter((m) => !isWatched(watchedIds, m.mediaType, m.tmdbId))
-      : state.items;
+  const items = visibleTitles(state.items, watched, watchedIds, (m) => m);
 
   if (items.length === 0 && done) {
     const hidden = state.items.length > 0;

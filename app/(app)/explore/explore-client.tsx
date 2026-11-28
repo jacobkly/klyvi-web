@@ -3,19 +3,32 @@
 import * as React from "react";
 import { Search, SearchX, X } from "lucide-react";
 
-import { AnimeSwitch, useBrowseFilters } from "@/components/explore/browse-filters";
+import {
+  BrowseFilterFields,
+  countBrowseFilters,
+  useBrowseFilters,
+  visibleTitles,
+} from "@/components/explore/browse-filters";
 import { EmptyState } from "@/components/klyvi/empty-state";
 import { FilterField, FilterPanel } from "@/components/klyvi/filter-panel";
 import { PosterCard } from "@/components/klyvi/poster-card";
+import { useWatched } from "@/components/klyvi/watched-provider";
 import { MediaRail } from "@/components/klyvi/media-rail";
 import { SectionHeader } from "@/components/klyvi/section-header";
 import { RankingList } from "@/components/explore/ranking-list";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_PREFS, usePref, type ExploreFilters } from "@/lib/local-prefs";
+import {
+  DEFAULT_PREFS,
+  usePref,
+  type BrowseFilters,
+  type ExploreFilters,
+  type WatchedFilter,
+} from "@/lib/local-prefs";
 import { Input } from "@/components/ui/input";
 import { PosterCardSkeleton } from "@/components/klyvi/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { getMovieList, getTvList, type AnimeOption } from "@/lib/api/catalog";
@@ -113,16 +126,17 @@ function countFilters(f: Filters): number {
   );
 }
 
-/** What the Filters panel on Explore edits: the search filters, and anime
- *  in or out of the rails and top lists, which View more pages share. */
-type PanelValue = { explore: Filters; anime: boolean };
+/** What the Filters panel on Explore edits: the search filters, and the
+ *  lists' watched and anime choices, which View more and the top lists
+ *  share. */
+type PanelValue = { explore: Filters; browse: BrowseFilters };
 const PANEL_DEFAULTS: PanelValue = {
   explore: NO_FILTERS,
-  anime: DEFAULT_PREFS.browseFilters.anime,
+  browse: DEFAULT_PREFS.browseFilters,
 };
 
 function countPanel(v: PanelValue): number {
-  return countFilters(v.explore) + (v.anime ? 1 : 0);
+  return countFilters(v.explore) + countBrowseFilters(v.browse);
 }
 
 export function ExploreClient({
@@ -138,12 +152,12 @@ export function ExploreClient({
   // Remembered with the other preferences, so they follow the account.
   const [filters, commitFilters] = usePref("exploreFilters");
   const { genre, decade, sort } = filters;
-  const { filters: browse, setAnime } = useBrowseFilters();
+  const { filters: browse, save: saveBrowse, signedIn } = useBrowseFilters();
   const anime = browse.anime;
-  const panelValue: PanelValue = { explore: filters, anime };
+  const panelValue: PanelValue = { explore: filters, browse };
   const savePanel = (v: PanelValue) => {
     commitFilters(v.explore);
-    if (v.anime !== anime) setAnime(v.anime);
+    saveBrowse(v.browse);
   };
 
   /** The last search to settle, tagged with the query and attempt it
@@ -306,7 +320,7 @@ export function ExploreClient({
           iconOnly
         >
           {(draft, setDraft) => (
-            <ExploreFilterFields value={draft} onChange={setDraft} />
+            <ExploreFilterFields value={draft} onChange={setDraft} signedIn={signedIn} />
           )}
         </FilterPanel>
       </div>
@@ -317,14 +331,22 @@ export function ExploreClient({
 
       {/* ---------- browse ----------
           Hidden, not unmounted, during a search: clearing the query brings
-          the rails back as they were, with no refetch. */}
-      <div hidden={active} className="mt-10 flex flex-col gap-10">
+          the rails back as they were, with no refetch. The watched choice
+          dims or hides here, as on View more and the top lists. Search
+          results only mark what is watched, since a search is for one
+          title. */}
+      <div
+        hidden={active}
+        data-dim-watched={browse.watched === "dim" ? "" : undefined}
+        className="mt-10 flex flex-col gap-10"
+      >
         {RAILS.map((rail, i) => (
           <CatalogRail
             // A fresh fetch, with its skeleton, when anime goes in or out.
             key={`${rail.slug}:${anime}`}
             rail={rail}
             anime={anime}
+            watched={browse.watched}
             first={i === 0}
           />
         ))}
@@ -445,10 +467,12 @@ const FIRST_SCREEN = 7;
 function CatalogRail({
   rail,
   anime,
+  watched,
   first,
 }: {
   rail: Rail;
   anime: boolean;
+  watched: WatchedFilter;
   first: boolean;
 }) {
   const [state, setState] = React.useState<RailState>({ kind: "loading" });
@@ -467,7 +491,23 @@ function CatalogRail({
     return () => ac.abort();
   }, [rail, anime, attempt]);
 
+  const seen = useWatched();
   const action = { label: "View more", href: `/explore/browse/${rail.slug}` };
+  const items =
+    state.kind === "ready" ? visibleTitles(state.items, watched, seen, (m) => m) : [];
+
+  if (state.kind === "ready" && items.length === 0) {
+    return (
+      <section>
+        <SectionHeader title={rail.title} action={action} className="mb-4" />
+        <p className="rounded-lg bg-card p-6 text-center text-sm text-muted-foreground ring-1 ring-foreground/10">
+          {state.items.length > 0
+            ? "You have seen every title on this list. Show watched titles in Filters to see them again."
+            : "This list is empty right now. It refreshes as the catalog does."}
+        </p>
+      </section>
+    );
+  }
 
   if (state.kind === "error") {
     return (
@@ -499,7 +539,7 @@ function CatalogRail({
         ? Array.from({ length: 7 }).map((_, i) => (
             <PosterCardSkeleton key={i} variant="below" />
           ))
-        : state.items.map((m, i) => (
+        : items.map((m, i) => (
             <PosterCard
               key={`${m.mediaType}-${m.tmdbId}`}
               media={m}
@@ -553,14 +593,16 @@ function ChipChoice({
   );
 }
 
-/** The Filters on Explore: genre, year and sort for search results, and
- *  anime in or out of the lists. */
+/** The Filters on Explore: genre, year and sort for search results, then
+ *  the lists' watched and anime choices, the same as on View more. */
 function ExploreFilterFields({
   value,
   onChange,
+  signedIn,
 }: {
   value: PanelValue;
   onChange: (next: PanelValue) => void;
+  signedIn: boolean;
 }) {
   const set = (patch: Partial<Filters>) =>
     onChange({ ...value, explore: { ...value.explore, ...patch } });
@@ -587,9 +629,16 @@ function ExploreFilterFields({
         value={value.explore.sort}
         onChange={(sort) => set({ sort })}
       />
-      <AnimeSwitch
-        checked={value.anime}
-        onCheckedChange={(on) => onChange({ ...value, anime: on })}
+      <Separator />
+      <p className="-mb-2 text-xs text-muted-foreground">
+        {signedIn
+          ? "Watched and anime apply to the lists, not to a search."
+          : "Anime applies to the lists, not to a search."}
+      </p>
+      <BrowseFilterFields
+        value={value.browse}
+        onChange={(browse) => onChange({ ...value, browse })}
+        signedIn={signedIn}
       />
     </>
   );

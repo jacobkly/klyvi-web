@@ -26,18 +26,48 @@ describe("BrowseFiltersButton", () => {
     session.user = null;
   });
 
+  it("dims watched titles by default, and counts nothing until changed", async () => {
+    session.user = { id: "u1" };
+    const user = userEvent.setup();
+    render(<BrowseFiltersButton />);
+
+    await user.click(opener());
+    expect(await screen.findByRole("button", { name: "Dim" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Show" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+    expect(
+      screen.getAllByRole("button", { name: "Filters", hidden: true }).length
+    ).toBeGreaterThan(0);
+  });
+
   it("saves the watched choice and anime together", async () => {
     session.user = { id: "u1" };
     const user = userEvent.setup();
     render(<BrowseFiltersButton />);
 
     await user.click(opener());
-    await user.click(await screen.findByRole("button", { name: "Dim" }));
+    await user.click(await screen.findByRole("button", { name: "Hide" }));
     await user.click(screen.getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(stored()).toEqual({ watched: "dim", anime: true });
+    expect(stored()).toEqual({ watched: "hide", anime: true });
     expect(screen.getAllByRole("button", { name: "Filters (2)" }).length).toBeGreaterThan(0);
+  });
+
+  it("writes nothing when Save changes nothing", async () => {
+    session.user = { id: "u1" };
+    const user = userEvent.setup();
+    render(<BrowseFiltersButton />);
+
+    await user.click(opener());
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    expect(stored()).toBeUndefined();
   });
 
   it("keeps a chosen watched option on when it is pressed again", async () => {
@@ -46,9 +76,9 @@ describe("BrowseFiltersButton", () => {
     render(<BrowseFiltersButton />);
 
     await user.click(opener());
-    const show = await screen.findByRole("button", { name: "Show" });
-    await user.click(show);
-    expect(show).toHaveAttribute("aria-pressed", "true");
+    const dim = await screen.findByRole("button", { name: "Dim" });
+    await user.click(dim);
+    expect(dim).toHaveAttribute("aria-pressed", "true");
   });
 
   it("names anime plainly, with what it covers", async () => {

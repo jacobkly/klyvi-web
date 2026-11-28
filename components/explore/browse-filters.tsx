@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { useSession } from "@/components/auth/auth-provider";
 import { FilterField, FilterPanel } from "@/components/klyvi/filter-panel";
+import { isWatched } from "@/components/klyvi/watched-provider";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -12,6 +13,7 @@ import {
   type BrowseFilters,
   type WatchedFilter,
 } from "@/lib/local-prefs";
+import type { Watched } from "@/lib/types";
 
 const WATCHED_OPTIONS: { value: WatchedFilter; label: string }[] = [
   { value: "show", label: "Show" },
@@ -19,22 +21,28 @@ const WATCHED_OPTIONS: { value: WatchedFilter; label: string }[] = [
   { value: "hide", label: "Hide" },
 ];
 
+const DEFAULTS = DEFAULT_PREFS.browseFilters;
+
 /** A stored value from an older build or another browser, made whole. */
 function normalize(raw: unknown): BrowseFilters {
   const r = (raw ?? {}) as Partial<BrowseFilters>;
   return {
-    watched: r.watched === "dim" || r.watched === "hide" ? r.watched : "show",
-    anime: typeof r.anime === "boolean" ? r.anime : DEFAULT_PREFS.browseFilters.anime,
+    watched: WATCHED_OPTIONS.some((o) => o.value === r.watched)
+      ? (r.watched as WatchedFilter)
+      : DEFAULTS.watched,
+    anime: typeof r.anime === "boolean" ? r.anime : DEFAULTS.anime,
   };
 }
 
-/** The browse and top lists' filters, live across the app. Signed out,
- *  watched titles always show, since there is no library to judge by. */
+/** The lists' filters, live across the app: the rails and top lists on
+ *  Explore, View more and the full top lists. Signed out there is no
+ *  library to judge by, so the watched choice reads as the default. */
 export function useBrowseFilters(): {
   filters: BrowseFilters;
-  setFilters: (next: BrowseFilters) => void;
-  /** Anime in or out, leaving the watched choice as stored. */
-  setAnime: (on: boolean) => void;
+  /** Saves a panel's choices. Signed out the panel has no watched choice,
+   *  so only anime is saved and the stored watched choice waits for the
+   *  reader to sign back in. */
+  save: (next: BrowseFilters) => void;
   signedIn: boolean;
 } {
   const [raw, setFilters] = usePref("browseFilters");
@@ -42,13 +50,72 @@ export function useBrowseFilters(): {
   const signedIn = user != null;
   const filters = React.useMemo(() => {
     const f = normalize(raw);
-    return signedIn ? f : { ...f, watched: "show" as const };
+    return signedIn ? f : { ...f, watched: DEFAULTS.watched };
   }, [raw, signedIn]);
-  const setAnime = React.useCallback(
-    (on: boolean) => setFilters({ ...normalize(raw), anime: on }),
-    [raw, setFilters]
+  const save = React.useCallback(
+    (next: BrowseFilters) => {
+      const stored = normalize(raw);
+      const target = signedIn ? next : { ...stored, anime: next.anime };
+      // Nothing changed: write nothing, so an untouched choice keeps
+      // following the default.
+      if (target.watched === stored.watched && target.anime === stored.anime) return;
+      setFilters(target);
+    },
+    [raw, setFilters, signedIn]
   );
-  return { filters, setFilters, setAnime, signedIn };
+  return { filters, save, signedIn };
+}
+
+/** The titles a list shows: all of them, unless watched ones are hidden. */
+export function visibleTitles<T>(
+  items: T[],
+  watched: WatchedFilter,
+  seen: Watched,
+  idOf: (item: T) => { mediaType: string; tmdbId: number }
+): T[] {
+  if (watched !== "hide") return items;
+  return items.filter((item) => {
+    const { mediaType, tmdbId } = idOf(item);
+    return !isWatched(seen, mediaType, tmdbId);
+  });
+}
+
+/** How many of the lists' filters differ from the defaults. */
+export function countBrowseFilters(f: BrowseFilters): number {
+  return (f.watched !== DEFAULTS.watched ? 1 : 0) + (f.anime !== DEFAULTS.anime ? 1 : 0);
+}
+
+/** Show, dim or hide watched titles, the same in every Filters panel. */
+export function WatchedChoice({
+  value,
+  onChange,
+}: {
+  value: WatchedFilter;
+  onChange: (next: WatchedFilter) => void;
+}) {
+  return (
+    <FilterField label="Watched" hint="Titles you have seen through.">
+      <ToggleGroup
+        value={[value]}
+        onValueChange={(v: unknown[]) => {
+          // Pressing the chosen one again empties the group. Ignore that,
+          // so one choice is always on.
+          const next = WATCHED_OPTIONS.find((o) => o.value === v.at(-1));
+          if (next) onChange(next.value);
+        }}
+        spacing={0}
+        variant="outline"
+        // Named by the field around it, so it is not read out twice.
+        className="w-full"
+      >
+        {WATCHED_OPTIONS.map((o) => (
+          <ToggleGroupItem key={o.value} value={o.value} className="flex-1 max-lg:h-11">
+            {o.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </FilterField>
+  );
 }
 
 /** The anime switch, the same in every Filters panel. */
@@ -72,58 +139,45 @@ export function AnimeSwitch({
   );
 }
 
-function countFilters(f: BrowseFilters): number {
-  return (f.watched !== "show" ? 1 : 0) + (f.anime ? 1 : 0);
+/** Watched (signed in only) and anime, for any panel that edits the lists. */
+export function BrowseFilterFields({
+  value,
+  onChange,
+  signedIn,
+}: {
+  value: BrowseFilters;
+  onChange: (next: BrowseFilters) => void;
+  signedIn: boolean;
+}) {
+  return (
+    <>
+      {signedIn ? (
+        <WatchedChoice
+          value={value.watched}
+          onChange={(watched) => onChange({ ...value, watched })}
+        />
+      ) : null}
+      <AnimeSwitch
+        checked={value.anime}
+        onCheckedChange={(anime) => onChange({ ...value, anime })}
+      />
+    </>
+  );
 }
 
 /** The Filters button on a browse or top list. */
 export function BrowseFiltersButton({ className }: { className?: string }) {
-  const { filters, setFilters, setAnime, signedIn } = useBrowseFilters();
+  const { filters, save, signedIn } = useBrowseFilters();
   return (
     <FilterPanel
       value={filters}
-      defaults={DEFAULT_PREFS.browseFilters}
-      // Signed out the panel has no watched choice, so a save keeps the
-      // stored one for when the reader signs back in.
-      onSave={(next) => (signedIn ? setFilters(next) : setAnime(next.anime))}
-      count={countFilters}
+      defaults={DEFAULTS}
+      onSave={save}
+      count={countBrowseFilters}
       className={className}
     >
       {(draft, setDraft) => (
-        <>
-          {signedIn ? (
-            <FilterField label="Watched" hint="Titles you have seen through.">
-              <ToggleGroup
-                value={[draft.watched]}
-                onValueChange={(v: unknown[]) => {
-                  // Pressing the chosen one again empties the group. Ignore
-                  // that, so one choice is always on.
-                  const next = WATCHED_OPTIONS.find((o) => o.value === v.at(-1));
-                  if (next) setDraft({ ...draft, watched: next.value });
-                }}
-                spacing={0}
-                variant="outline"
-                aria-label="Watched titles"
-                className="w-full"
-              >
-                {WATCHED_OPTIONS.map((o) => (
-                  <ToggleGroupItem
-                    key={o.value}
-                    value={o.value}
-                    className="flex-1 max-lg:h-11"
-                  >
-                    {o.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </FilterField>
-          ) : null}
-
-          <AnimeSwitch
-            checked={draft.anime}
-            onCheckedChange={(on) => setDraft({ ...draft, anime: on })}
-          />
-        </>
+        <BrowseFilterFields value={draft} onChange={setDraft} signedIn={signedIn} />
       )}
     </FilterPanel>
   );

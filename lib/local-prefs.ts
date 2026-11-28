@@ -52,9 +52,10 @@ export const DEFAULT_PREFS: Prefs = {
   libraryView: "grid",
   findMedia: "all",
   exploreFilters: { genre: "all", decade: "all", sort: "relevance" },
-  // Anime out by default: the lists are mostly live action, and anime
-  // crowds the TV lists when it is in.
-  browseFilters: { watched: "show", anime: false },
+  // Watched titles dimmed by default: still there to find, but the unseen
+  // ones stand out. Anime out by default: the lists are mostly live action,
+  // and anime crowds the TV lists when it is in.
+  browseFilters: { watched: "dim", anime: false },
   swipedPicks: false,
   activityFeed: {},
 };
