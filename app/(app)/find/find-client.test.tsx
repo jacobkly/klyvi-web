@@ -532,6 +532,116 @@ describe("FindClient", () => {
     );
   });
 
+  describe("Advanced", () => {
+    const button = (name: string) => screen.getByRole("button", { name });
+
+    function openAdvanced() {
+      const view = render(<FindClient />);
+      fireEvent.click(button("Advanced"));
+      return view;
+    }
+
+    it("switches to Advanced, and stays there on the next visit", () => {
+      const first = openAdvanced();
+      expect(button("Advanced")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("group", { name: "Genres" })).toBeInTheDocument();
+      // The mood is chips here, not tiles, and the era covers the old mood.
+      expect(screen.queryByRole("button", { name: "Twentieth century" })).toBeNull();
+      first.unmount();
+
+      render(<FindClient />);
+      expect(button("Advanced")).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(button("Simple"));
+      expect(screen.queryByRole("group", { name: "Genres" })).toBeNull();
+      expect(button("Twentieth century")).toBeInTheDocument();
+    });
+
+    it("asks the feed for the mood, genres, subgenres and era picked", async () => {
+      openAdvanced();
+      fireEvent.click(button("Heavy"));
+      fireEvent.click(button("Crime"));
+      const subs = screen.getByRole("group", { name: "Crime subgenres, any of them" });
+      fireEvent.click(within(subs).getByRole("button", { name: "Heist" }));
+      fireEvent.click(within(subs).getByRole("button", { name: "Neo-noir" }));
+      fireEvent.click(button("1990s"));
+      fireEvent.click(button("Find something"));
+
+      await screen.findByRole("heading", { name: "Memories of Murder" });
+      expect(getFeed).toHaveBeenCalledWith({
+        media: "all",
+        mood: "heavy",
+        narrow: { genres: [80], subgenres: ["heist", "neo-noir"], from: 1990, to: 1999 },
+      });
+    });
+
+    it("keeps the choices for the next visit", () => {
+      const first = openAdvanced();
+      fireEvent.click(button("Crime"));
+      fireEvent.click(button("1980s"));
+      first.unmount();
+
+      render(<FindClient />);
+      expect(button("Crime")).toHaveAttribute("aria-pressed", "true");
+      expect(button("1980s")).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("takes three genres at most", () => {
+      openAdvanced();
+      fireEvent.click(button("Action"));
+      fireEvent.click(button("Comedy"));
+      expect(button("Drama")).toBeEnabled();
+      fireEvent.click(button("Crime"));
+      expect(button("Drama")).toBeDisabled();
+      expect(button("Crime")).toBeEnabled();
+    });
+
+    it("drops a genre's subgenres when the genre goes", async () => {
+      openAdvanced();
+      fireEvent.click(button("Crime"));
+      fireEvent.click(button("Heist"));
+      fireEvent.click(button("Crime"));
+      expect(screen.queryByRole("button", { name: "Heist" })).toBeNull();
+      fireEvent.click(button("Find something"));
+
+      await screen.findByRole("heading", { name: "Memories of Murder" });
+      expect(getFeed).toHaveBeenCalledWith({ media: "all", mood: "any" });
+    });
+
+    it("says a films-only genre makes the picks films, and keeps it out of TV", async () => {
+      openAdvanced();
+      fireEvent.click(button("Horror"));
+      expect(screen.getByText(/Horror holds films only/)).toBeInTheDocument();
+
+      fireEvent.click(button("TV"));
+      expect(button("Horror")).toBeDisabled();
+      expect(button("Horror")).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByText(/Series are not filed under/)).toBeInTheDocument();
+      expect(button("Under 2 hours")).toBeDisabled();
+    });
+
+    it("leaves the Advanced choices out of a Simple search", async () => {
+      openAdvanced();
+      fireEvent.click(button("Crime"));
+      fireEvent.click(button("Simple"));
+      fireEvent.click(button("Find something"));
+
+      await screen.findByRole("heading", { name: "Memories of Murder" });
+      expect(getFeed).toHaveBeenCalledWith({ media: "all", mood: "any" });
+    });
+
+    it("says when nothing fits, and goes back to the choices", async () => {
+      getFeed.mockResolvedValue([]);
+      openAdvanced();
+      fireEvent.click(button("Western"));
+      fireEvent.click(button("Find something"));
+
+      expect(await screen.findByText("Nothing fits those filters right now")).toBeInTheDocument();
+      fireEvent.click(button("Change filters"));
+      expect(await screen.findByRole("group", { name: "Genres" })).toBeInTheDocument();
+      expect(button("Western")).toHaveAttribute("aria-pressed", "true");
+    });
+  });
+
   describe("as the desktop pop-up", () => {
     const pickHeading = (name: string) =>
       screen.findByRole("heading", { level: 2, name });

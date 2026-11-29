@@ -60,6 +60,16 @@ export type FeedMedia = "all" | "movie" | "tv";
  *  only, so it never pairs with `tv`. */
 export type FeedMood = "any" | "short" | "slow" | "light" | "heavy" | "old";
 
+/** The feed's narrowing past the mood (`?genres=&subgenres=&from=&to=`):
+ *  TMDB film genre ids a title needs every one of (at most three), subgenre
+ *  slugs it needs one of, and inclusive release years. Unset narrows nothing. */
+export type FeedNarrow = {
+  genres?: number[];
+  subgenres?: string[];
+  from?: number;
+  to?: number;
+};
+
 /** The minimum a poster card needs to render. */
 export type MediaSummary = {
   /** Internal media_index id. 0 for catalog cards that never carried one. */

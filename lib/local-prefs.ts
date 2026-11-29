@@ -4,7 +4,7 @@ import * as React from "react";
 
 import type { ScoringSystem } from "@/lib/score";
 import { PREFS_STORAGE_KEY, type ThemeSettings } from "@/lib/theme";
-import type { FeedMedia } from "@/lib/types";
+import type { FeedMedia, FeedMood } from "@/lib/types";
 
 /**
  * The settings panes' preferences. One JSON blob under one key, typed keys,
@@ -40,6 +40,23 @@ export type WatchedFilter = "show" | "dim" | "hide";
 /** The Filters panel on the browse and top lists, kept between visits. */
 export type BrowseFilters = { watched: WatchedFilter; anime: boolean };
 
+/** Find next's two views: a mood and go, or the mood with genres,
+ *  subgenres and an era. */
+export type FindMode = "simple" | "advanced";
+
+/** Find next's Advanced choices, kept between visits. A stored value from
+ *  an older build goes through normalizeFindAdvanced (lib/find-filters). */
+export type FindAdvanced = {
+  /** Any mood but "old", which the era covers. */
+  mood: FeedMood;
+  /** TMDB film genre ids, all of which a title needs. */
+  genres: number[];
+  /** Subgenre slugs under the picked genres, one of which a title needs. */
+  subgenres: string[];
+  /** "all", a decade's first year ("1990") or "before1970". */
+  era: string;
+};
+
 export type Prefs = ThemeSettings & {
   scoringSystem: ScoringSystem;
   listOrder: "updated" | "title" | "score" | "added";
@@ -48,6 +65,9 @@ export type Prefs = ThemeSettings & {
   libraryView: "grid" | "list" | "compact";
   /** Films, TV or both in Find, the last choice, kept the same way. */
   findMedia: FeedMedia;
+  /** Which Find next view opens, the last one used. */
+  findMode: FindMode;
+  findAdvanced: FindAdvanced;
   exploreFilters: ExploreFilters;
   browseFilters: BrowseFilters;
   /** Has swiped between picks, so Find stops saying it can be done. */
@@ -68,6 +88,8 @@ export const DEFAULT_PREFS: Prefs = {
   combineLists: true,
   libraryView: "grid",
   findMedia: "all",
+  findMode: "simple",
+  findAdvanced: { mood: "any", genres: [], subgenres: [], era: "all" },
   exploreFilters: {
     genres: [],
     decade: "all",

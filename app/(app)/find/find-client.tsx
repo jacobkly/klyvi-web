@@ -5,7 +5,12 @@ import * as React from "react";
 import { Sparkles } from "lucide-react";
 
 import { useSession } from "@/components/auth/auth-provider";
-import { MoodPanel, PickPanel, PickPanelSkeleton } from "@/components/find/find-panels";
+import {
+  AdvancedPanel,
+  MoodPanel,
+  PickPanel,
+  PickPanelSkeleton,
+} from "@/components/find/find-panels";
 import { useCardSwipe } from "@/components/find/use-card-swipe";
 import { AmbientArt } from "@/components/klyvi/ambient-art";
 import { EmptyState } from "@/components/klyvi/empty-state";
@@ -13,6 +18,13 @@ import { RatingDialog } from "@/components/media/rating-dialog";
 import { Button } from "@/components/ui/button";
 import { getFeed } from "@/lib/api/reco";
 import { listInteractions } from "@/lib/api/interactions";
+import {
+  ADVANCED_MOODS,
+  findGenre,
+  forMedia,
+  narrowOf,
+  normalizeFindAdvanced,
+} from "@/lib/find-filters";
 import { queueSignal } from "@/lib/interactions-batch";
 import { markPopUp, rememberPicks, returningPicks } from "@/lib/last-picks";
 import { dismissPick, ratePick, savePick } from "@/lib/pick-actions";
@@ -80,6 +92,9 @@ const MOODS: {
   },
 ];
 
+/** Advanced offers the moods as chips, less the one its era covers. */
+const ADVANCED_MOOD_OPTIONS = MOODS.filter((m) => ADVANCED_MOODS.includes(m.id));
+
 /** The feed filter. The labels match the Library's type filter. */
 const MEDIA: { value: FeedMedia; label: string }[] = [
   { value: "all", label: "All" },
@@ -127,7 +142,16 @@ export function FindClient({
   );
   const [mood, setMood] = React.useState(returning?.mood ?? "any");
   const [media, setMedia] = usePref("findMedia");
-  const filmsOnlyMood = MOODS.find((x) => x.id === mood)?.filmsOnly === true;
+  const [findMode, setFindMode] = usePref("findMode");
+  const advanced = findMode === "advanced";
+  const [storedAdvanced, setAdvanced] = usePref("findAdvanced");
+  const adv = React.useMemo(() => normalizeFindAdvanced(storedAdvanced), [storedAdvanced]);
+  // Advanced keeps a mood of its own, so a switch back to Simple finds the
+  // tile it left.
+  const activeMood = advanced ? adv.mood : mood;
+  const filmsOnlyMood = MOODS.find((x) => x.id === activeMood)?.filmsOnly === true;
+  const narrow = advanced ? narrowOf(adv) : {};
+  const narrowed = Object.keys(narrow).length > 0;
   const [count, setCount] = React.useState<3 | 5 | 7>(returning?.count ?? 5);
   const [phase, setPhase] = React.useState<Phase>(
     returning
@@ -245,10 +269,17 @@ export function FindClient({
     }
 
     try {
-      const m = MOODS.find((x) => x.id === mood) ?? MOODS[0];
-      // A films-only mood asks for the films feed, so every slot is a
-      // candidate instead of the share a mixed feed leaves to films.
-      const feed = await getFeed({ media: m.filmsOnly ? "movie" : media, mood: m.id });
+      const m = MOODS.find((x) => x.id === activeMood) ?? MOODS[0];
+      // A films-only mood or genre asks for the films feed, so every slot is
+      // a candidate instead of the share a mixed feed leaves to films.
+      const filmsOnly =
+        m.filmsOnly === true ||
+        (advanced && adv.genres.some((id) => findGenre(id)?.tv === false));
+      const feed = await getFeed({
+        media: filmsOnly ? "movie" : media,
+        mood: m.id,
+        ...(narrowed ? { narrow } : {}),
+      });
       const picks = feed.slice(0, count);
       setPhase({
         kind: "ready",
@@ -274,8 +305,12 @@ export function FindClient({
 
   function chooseMedia(next: FeedMedia) {
     setMedia(next);
-    // A films-only mood cannot hold under TV, so it goes back to Anything.
-    if (next === "tv" && filmsOnlyMood) setMood("any");
+    if (next !== "tv") return;
+    // A films-only mood cannot hold under TV, so it goes back to Anything,
+    // and Advanced lets go of its films-only genres with their subgenres.
+    if (MOODS.find((x) => x.id === mood)?.filmsOnly) setMood("any");
+    const fitted = forMedia(adv, "tv");
+    if (fitted !== adv) setAdvanced(fitted);
   }
 
   function goTo(next: number) {
@@ -416,20 +451,29 @@ export function FindClient({
 
   // ---------- idle ----------
   if (phase.kind === "idle") {
+    const stepOne = {
+      ref: panelRef,
+      mode: advanced ? ("advanced" as const) : ("simple" as const),
+      onMode: setFindMode,
+      media,
+      mediaOptions: MEDIA,
+      onMedia: chooseMedia,
+      count,
+      onCount: setCount,
+      note: moodNote,
+      onFind: () => void fetchPicks(),
+    };
     return frame(
-      <MoodPanel
-        ref={panelRef}
-        moods={MOODS}
-        mood={mood}
-        onMood={setMood}
-        media={media}
-        mediaOptions={MEDIA}
-        onMedia={chooseMedia}
-        count={count}
-        onCount={setCount}
-        note={moodNote}
-        onFind={() => void fetchPicks()}
-      />
+      advanced ? (
+        <AdvancedPanel
+          {...stepOne}
+          moods={ADVANCED_MOOD_OPTIONS}
+          value={adv}
+          onChange={setAdvanced}
+        />
+      ) : (
+        <MoodPanel {...stepOne} moods={MOODS} mood={mood} onMood={setMood} />
+      )
     );
   }
 
@@ -457,7 +501,14 @@ export function FindClient({
   if (phase.picks.length === 0) {
     return (
       <Main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-4 py-10 md:px-6">
-        {mood !== "any" ? (
+        {advanced && (narrowed || activeMood !== "any") ? (
+          <EmptyState
+            icon={Sparkles}
+            title="Nothing fits those filters right now"
+            body="Klyvi found nothing that matches every filter you picked. Loosen one and look again."
+            action={{ label: "Change filters", onClick: changeMood }}
+          />
+        ) : !advanced && mood !== "any" ? (
           <EmptyState
             icon={Sparkles}
             title="Nothing fits that mood right now"
@@ -545,6 +596,7 @@ export function FindClient({
           onDismiss={() => act("dismiss")}
           onNewSet={() => void fetchPicks()}
           onChangeMood={changeMood}
+          changeLabel={advanced ? "Change filters" : "Change mood"}
         />
       )}
       {ratingDialog}

@@ -17,10 +17,20 @@ import {
 } from "lucide-react";
 
 import { ACTION_TILE } from "@/components/find/action-tile";
+import { FilterField } from "@/components/klyvi/filter-panel";
 import { ReasonChips } from "@/components/klyvi/reason-chips";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  FIND_ERAS,
+  FIND_GENRES,
+  MAX_FIND_GENRES,
+  findGenre,
+  withGenres,
+  type FindGenre,
+} from "@/lib/find-filters";
+import type { FindAdvanced, FindMode } from "@/lib/local-prefs";
 import { mediaHref } from "@/lib/media-href";
 import { tmdbImage } from "@/lib/tmdb-image";
 import type { FeedMedia, Scored } from "@/lib/types";
@@ -53,39 +63,156 @@ const FOOTER =
 
 type PanelRef = React.Ref<HTMLDivElement>;
 
-/** Step one: the mood as tiles, the two choices and the button beneath. */
-export function MoodPanel({
-  ref,
-  moods,
-  mood,
-  onMood,
-  media,
-  mediaOptions,
-  onMedia,
-  count,
-  onCount,
-  note,
-  onFind,
-}: {
-  ref?: PanelRef;
-  moods: MoodOption[];
-  mood: string;
-  onMood: (id: string) => void;
+/** The choices both views of step one end on: films or TV, how many, and
+ *  the button. */
+type FooterProps = {
   media: FeedMedia;
   mediaOptions: { value: FeedMedia; label: string }[];
   onMedia: (m: FeedMedia) => void;
   count: 3 | 5 | 7;
   onCount: (n: 3 | 5 | 7) => void;
-  /** Shown under the tiles when a choice limits another. */
-  note: string | null;
   onFind: () => void;
-}) {
+};
+
+/** Which view step one shows. Absent where there is no choice to make, as
+ *  on the landing page's demo. */
+type ModeProps = { mode?: FindMode; onMode?: (m: FindMode) => void };
+
+/** Simple or Advanced, at the top of step one. One is always on. */
+function ModeSwitch({ mode, onMode }: { mode: FindMode; onMode: (m: FindMode) => void }) {
+  return (
+    <ToggleGroup
+      value={[mode]}
+      onValueChange={(v: unknown[]) => {
+        const next = v.at(-1);
+        if (next === "simple" || next === "advanced") onMode(next);
+      }}
+      spacing={0}
+      variant="outline"
+      size="sm"
+      aria-label="Simple or advanced"
+    >
+      <ToggleGroupItem value="simple" className="relative hit-44">
+        Simple
+      </ToggleGroupItem>
+      <ToggleGroupItem value="advanced" className="relative hit-44">
+        Advanced
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
+/** Step one's heading, with the view switch beside it when there is one.
+ *  The pop-up's close button sits in the top right corner, so the row
+ *  stops short of it. */
+function StepOneHeader({ mode, onMode, children }: ModeProps & { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 md:pr-12">
+      <h1 className="text-[22px] leading-tight font-semibold tracking-tight md:text-2xl">
+        {children}
+      </h1>
+      {mode && onMode ? <ModeSwitch mode={mode} onMode={onMode} /> : null}
+    </div>
+  );
+}
+
+/** Films or TV, how many, and the button. A row of the frame's footer at
+ *  md+. Phones get the two choices as a card and the button full width,
+ *  held above the tab bar when the view above it scrolls. */
+function FindFooter({
+  media,
+  mediaOptions,
+  onMedia,
+  count,
+  onCount,
+  onFind,
+  sticky = false,
+}: FooterProps & { sticky?: boolean }) {
+  return (
+    <div className={cn(FOOTER, "max-md:contents")}>
+      <div className="max-md:glass mx-4 divide-y divide-foreground/10 rounded-lg max-md:border md:m-0 md:flex md:flex-wrap md:items-center md:gap-x-6 md:gap-y-3 md:divide-y-0">
+        <div className={ROW}>
+          <span className="text-sm text-muted-foreground md:hidden">Films or TV?</span>
+          <ToggleGroup
+            value={[media]}
+            onValueChange={(v: unknown[]) => {
+              // Pressing the chosen item again empties the group. Ignore
+              // that, so one choice is always on.
+              const next = mediaOptions.find((o) => o.value === v.at(-1));
+              if (next) onMedia(next.value);
+            }}
+            spacing={0}
+            variant="outline"
+            aria-label="Films or TV"
+          >
+            {mediaOptions.map((o) => (
+              <ToggleGroupItem key={o.value} value={o.value}>
+                {o.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        <div className={ROW}>
+          <span className="text-sm text-muted-foreground">How many?</span>
+          <ToggleGroup
+            value={[String(count)]}
+            onValueChange={(v: unknown[]) => {
+              const n = Number(v.at(-1));
+              if (n === 3 || n === 5 || n === 7) onCount(n);
+            }}
+            spacing={0}
+            variant="outline"
+            aria-label="How many picks"
+          >
+            {[3, 5, 7].map((n) => (
+              <ToggleGroupItem key={n} value={String(n)} className="font-mono">
+                {n}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      </div>
+      <div
+        className={cn(
+          "mt-4 flex px-4 md:mt-0 md:ml-auto md:px-0",
+          sticky && "max-md:sticky max-md:bottom-(--tab-bar-space) max-md:z-10"
+        )}
+      >
+        <Button size="touch" className="flex-1 gap-2" onClick={onFind}>
+          <Sparkles aria-hidden="true" data-icon="inline-start" />
+          Find something
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Step one: the mood as tiles, the two choices and the button beneath. */
+export function MoodPanel({
+  ref,
+  mode,
+  onMode,
+  moods,
+  mood,
+  onMood,
+  media,
+  note,
+  ...footer
+}: FooterProps &
+  ModeProps & {
+    ref?: PanelRef;
+    moods: MoodOption[];
+    mood: string;
+    onMood: (id: string) => void;
+    /** Shown under the tiles when a choice limits another. */
+    note: string | null;
+  }) {
   return (
     <div ref={ref} tabIndex={-1} className="outline-none">
       <div className="px-4 pt-4 md:p-6 md:pb-4">
-        <h1 className="text-[22px] leading-tight font-semibold tracking-tight md:pr-12 md:text-2xl">
+        <StepOneHeader mode={mode} onMode={onMode}>
           What are you in the mood for?
-        </h1>
+        </StepOneHeader>
         <p className="mt-1 text-sm text-muted-foreground short-phone:hidden">
           Pick a shape, or do not. Klyvi will find one thing worth your time.
         </p>
@@ -146,56 +273,209 @@ export function MoodPanel({
         <p className="mt-3 min-h-4 short-phone:min-h-0 text-xs text-muted-foreground">{note}</p>
       </div>
 
-      <div className={cn(FOOTER, "max-md:contents")}>
-        <div className="max-md:glass mx-4 divide-y divide-foreground/10 rounded-lg max-md:border md:m-0 md:flex md:flex-wrap md:items-center md:gap-x-6 md:gap-y-3 md:divide-y-0">
-          <div className={ROW}>
-          <span className="text-sm text-muted-foreground md:hidden">Films or TV?</span>
-          <ToggleGroup
-            value={[media]}
-            onValueChange={(v: unknown[]) => {
-              // Pressing the chosen item again empties the group. Ignore
-              // that, so one choice is always on.
-              const next = mediaOptions.find((o) => o.value === v.at(-1));
-              if (next) onMedia(next.value);
-            }}
-            spacing={0}
-            variant="outline"
-            aria-label="Films or TV"
-          >
-            {mediaOptions.map((o) => (
-              <ToggleGroupItem key={o.value} value={o.value}>
-                {o.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          </div>
-          <div className={ROW}>
-            <span className="text-sm text-muted-foreground">How many?</span>
+      <FindFooter media={media} {...footer} />
+    </div>
+  );
+}
+
+/** Chip classes shared with Explore's filters: a clear edge when on, and
+ *  the 44px floor on touch screens. */
+const CHIP = "aria-pressed:border-foreground/40 max-lg:h-11 max-lg:px-4";
+
+/** "A", "A and B", "A, B and C". */
+function listOf(words: string[]): string {
+  if (words.length < 2) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+const FILMS_ONLY_GENRES = listOf(FIND_GENRES.filter((g) => !g.tv).map((g) => g.label));
+
+/** One picked genre's subgenres, any of which a title may have. */
+function SubgenreChoice({
+  genre,
+  value,
+  onChange,
+}: {
+  genre: FindGenre;
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const id = React.useId();
+  const own = new Set(genre.subgenres.map((s) => s.value));
+  return (
+    <div
+      role="group"
+      aria-labelledby={id}
+      className="flex flex-col gap-2 border-l-2 border-foreground/10 pl-3"
+    >
+      <p id={id} className="text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">{genre.label} subgenres</span>, any of them
+      </p>
+      <ToggleGroup
+        multiple
+        value={value.filter((s) => own.has(s))}
+        onValueChange={(v: unknown[]) => {
+          const mine = v.filter((s): s is string => typeof s === "string" && own.has(s));
+          onChange([...value.filter((s) => !own.has(s)), ...mine]);
+        }}
+        variant="outline"
+        size="sm"
+        // Named by the group around it, so it is not read out twice.
+        className="w-full flex-wrap"
+      >
+        {genre.subgenres.map((s) => (
+          <ToggleGroupItem key={s.value} value={s.value} className={CHIP}>
+            {s.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/** Step one with more to say: the mood as chips, then genres with their
+ *  subgenres, and an era. Each is optional, and the user's taste still
+ *  orders whatever is left. */
+export function AdvancedPanel({
+  ref,
+  mode,
+  onMode,
+  moods,
+  value,
+  onChange,
+  media,
+  note,
+  ...footer
+}: FooterProps &
+  ModeProps & {
+    ref?: PanelRef;
+    moods: MoodOption[];
+    value: FindAdvanced;
+    onChange: (next: FindAdvanced) => void;
+    /** Shown under the moods when a choice limits another. */
+    note: string | null;
+  }) {
+  const tv = media === "tv";
+  const full = value.genres.length >= MAX_FIND_GENRES;
+  const picked = value.genres
+    .map(findGenre)
+    .filter((g): g is FindGenre => g !== undefined);
+  const filmsOnly = picked.filter((g) => !g.tv).map((g) => g.label);
+  const genreNote = tv
+    ? `Series are not filed under ${FILMS_ONLY_GENRES}.`
+    : filmsOnly.length > 0
+      ? `${listOf(filmsOnly)} ${filmsOnly.length === 1 ? "holds" : "hold"} films only, so these picks will be films.`
+      : null;
+
+  return (
+    <div ref={ref} tabIndex={-1} className="outline-none">
+      <div className="px-4 pt-4 md:p-6 md:pb-4">
+        <StepOneHeader mode={mode} onMode={onMode}>
+          What are you in the mood for?
+        </StepOneHeader>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Narrow it as far as you like. Your taste still orders what is left.
+        </p>
+
+        <div className="mt-6 flex flex-col gap-6">
+          <FilterField label="Mood" hint="One, or none.">
             <ToggleGroup
-              value={[String(count)]}
+              value={[value.mood]}
               onValueChange={(v: unknown[]) => {
-                const n = Number(v.at(-1));
-                if (n === 3 || n === 5 || n === 7) onCount(n);
+                // Pressing the chosen one again empties the group. Ignore
+                // that, so one choice is always on.
+                const next = moods.find((m) => m.id === v.at(-1));
+                if (next) onChange({ ...value, mood: next.id as FindAdvanced["mood"] });
               }}
-              spacing={0}
               variant="outline"
-              aria-label="How many picks"
+              size="sm"
+              // Named by the field around it, so it is not read out twice.
+              className="w-full flex-wrap"
             >
-              {[3, 5, 7].map((n) => (
-                <ToggleGroupItem key={n} value={String(n)} className="font-mono">
-                  {n}
+              {moods.map((m) => (
+                <ToggleGroupItem
+                  key={m.id}
+                  value={m.id}
+                  disabled={m.filmsOnly === true && tv}
+                  className={CHIP}
+                >
+                  {m.label}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-          </div>
-        </div>
-        <div className="mt-4 flex px-4 md:mt-0 md:ml-auto md:px-0">
-          <Button size="touch" className="flex-1 gap-2" onClick={onFind}>
-            <Sparkles aria-hidden="true" data-icon="inline-start" />
-            Find something
-          </Button>
+            {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+          </FilterField>
+
+          <FilterField
+            label="Genres"
+            hint="A title needs every genre you pick, up to three."
+          >
+            <ToggleGroup
+              multiple
+              value={value.genres.length === 0 ? ["any"] : value.genres.map(String)}
+              onValueChange={(v: unknown[]) => {
+                if (v.at(-1) === "any") return onChange(withGenres(value, []));
+                const ids = v
+                  .map(Number)
+                  .filter((id) => findGenre(id) !== undefined)
+                  .slice(0, MAX_FIND_GENRES);
+                onChange(withGenres(value, ids));
+              }}
+              variant="outline"
+              size="sm"
+              // Named by the field around it, so it is not read out twice.
+              className="w-full flex-wrap"
+            >
+              <ToggleGroupItem value="any" className={CHIP}>
+                Any genre
+              </ToggleGroupItem>
+              {FIND_GENRES.map((g) => (
+                <ToggleGroupItem
+                  key={g.id}
+                  value={String(g.id)}
+                  disabled={(full && !value.genres.includes(g.id)) || (tv && !g.tv)}
+                  className={CHIP}
+                >
+                  {g.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            {genreNote ? <p className="text-xs text-muted-foreground">{genreNote}</p> : null}
+            {picked
+              .filter((g) => g.subgenres.length > 0)
+              .map((g) => (
+                <SubgenreChoice
+                  key={g.id}
+                  genre={g}
+                  value={value.subgenres}
+                  onChange={(subgenres) => onChange({ ...value, subgenres })}
+                />
+              ))}
+          </FilterField>
+
+          <FilterField label="Era">
+            <ToggleGroup
+              value={[value.era]}
+              onValueChange={(v: unknown[]) => {
+                const next = FIND_ERAS.find((e) => e.value === v.at(-1));
+                if (next) onChange({ ...value, era: next.value });
+              }}
+              variant="outline"
+              size="sm"
+              // Named by the field around it, so it is not read out twice.
+              className="w-full flex-wrap"
+            >
+              {FIND_ERAS.map((e) => (
+                <ToggleGroupItem key={e.value} value={e.value} className={CHIP}>
+                  {e.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </FilterField>
         </div>
       </div>
+
+      <FindFooter media={media} {...footer} sticky />
     </div>
   );
 }
@@ -268,6 +548,7 @@ export function PickPanel({
   onDismiss,
   onNewSet,
   onChangeMood,
+  changeLabel = "Change mood",
 }: {
   ref?: PanelRef;
   headerRef?: React.Ref<HTMLElement>;
@@ -294,6 +575,8 @@ export function PickPanel({
   onDismiss: () => void;
   onNewSet: () => void;
   onChangeMood: () => void;
+  /** What the way back to step one says. Advanced goes back to filters. */
+  changeLabel?: string;
 }) {
   const pick = picks[index];
   const total = picks.length;
@@ -553,7 +836,7 @@ export function PickPanel({
         <div className="grid grid-cols-2 items-center gap-2 max-md:w-full md:ml-auto md:flex">
           <Button variant="ghost" className="gap-2" onClick={onChangeMood}>
             <Undo2 aria-hidden="true" data-icon="inline-start" />
-            Change mood
+            {changeLabel}
           </Button>
           <Button variant="outline" className="gap-2" onClick={onNewSet}>
             <RotateCcw aria-hidden="true" data-icon="inline-start" />

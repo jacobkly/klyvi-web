@@ -44,4 +44,29 @@ describe("getFeed", () => {
     await getFeed({ media: "all", mood: "any" });
     expect(fetchMock.mock.calls[0][0]).toBe("/v1/reco/feed");
   });
+
+  it("narrows the feed by genres, subgenres and years, after the mood", async () => {
+    await getFeed({
+      media: "movie",
+      mood: "heavy",
+      narrow: { genres: [80, 53], subgenres: ["heist", "neo-noir"], from: 1990, to: 1999 },
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "/v1/reco/feed?media=movie&mood=heavy&genres=80%2C53&subgenres=heist%2Cneo-noir&from=1990&to=1999"
+    );
+  });
+
+  it("sends only the ends of a span that are set", async () => {
+    await getFeed({ narrow: { to: 1969 } });
+    await getFeed({ narrow: { from: 2020 } });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      "/v1/reco/feed?to=1969",
+      "/v1/reco/feed?from=2020",
+    ]);
+  });
+
+  it("sends nothing for a narrow that narrows nothing", async () => {
+    await getFeed({ narrow: { genres: [], subgenres: [] } });
+    expect(fetchMock.mock.calls[0][0]).toBe("/v1/reco/feed");
+  });
 });
