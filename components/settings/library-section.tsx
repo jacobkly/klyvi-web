@@ -1,23 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { RotateCcw } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
 import { ScoreValue } from "@/components/klyvi/score-value";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,12 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import {
-  DEFAULT_PREFS,
-  resetPrefs,
-  usePref,
-  type Prefs,
-} from "@/lib/local-prefs";
+import { DEFAULT_PREFS, usePref, type Prefs } from "@/lib/local-prefs";
 import { STATUS_LABELS, type TrackingStatus } from "@/lib/types";
 
 import { FieldStack, PrefsFooter, SectionHeading, SettingRow } from "./section";
@@ -62,7 +42,7 @@ const LAYOUTS: Record<Prefs["libraryView"], string> = {
 const ACTIVITY = Object.keys(STATUS_LABELS) as TrackingStatus[];
 
 /** What Reset to defaults puts back on this pane. */
-const LIST_KEYS = [
+const LIBRARY_KEYS = [
   "scoringSystem",
   "listOrder",
   "combineLists",
@@ -70,50 +50,8 @@ const LIST_KEYS = [
   "activityFeed",
 ] as const satisfies readonly (keyof Prefs)[];
 
-/** The filters other screens remember between visits. */
-const FILTER_KEYS = [
-  "exploreFilters",
-  "findMedia",
-  "browseFilters",
-] as const satisfies readonly (keyof Prefs)[];
-
-/**
- * Redo asks first, since it starts the rating deck over, and says plainly
- * what happens to the taste Klyvi has already learned.
- */
-function RedoTaste() {
-  const router = useRouter();
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger
-        className={buttonVariants({ variant: "outline", size: "sm" })}
-      >
-        <RotateCcw aria-hidden="true" data-icon="inline-start" />
-        Redo
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Redo your taste?</AlertDialogTitle>
-          <AlertDialogDescription>
-            You&apos;ll go through the rating deck again from the first card.
-            Your new answers add to what Klyvi already knows from your ratings
-            and library. Nothing is erased, and your library is not touched.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => router.push("/onboarding/rate?redo=1")}
-          >
-            Start the deck
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-export function ListsSection() {
+/** How your own list looks. What Klyvi finds for you is in Discovery. */
+export function LibrarySection() {
   const [scoring, setScoring] = usePref("scoringSystem");
   const [order, setOrder] = usePref("listOrder");
   const [combine, setCombine] = usePref("combineLists");
@@ -122,11 +60,11 @@ export function ListsSection() {
 
   return (
     <section>
-      <SectionHeading>Lists</SectionHeading>
+      <SectionHeading description="How your own list looks.">Library</SectionHeading>
       <FieldStack>
         <SettingRow
           title="Combine films and TV"
-          description="One library list. Turned off, the library splits into Films and TV tabs."
+          description="One list for both, or a tab each."
         >
           <Switch
             checked={combine}
@@ -215,13 +153,6 @@ export function ListsSection() {
           </Select>
         </SettingRow>
 
-        <SettingRow
-          title="Redo my taste"
-          description="Runs the rating deck again. Your library is not touched."
-        >
-          <RedoTaste />
-        </SettingRow>
-
         <div>
           <p className="text-sm font-medium text-foreground">Recent activity</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -247,25 +178,9 @@ export function ListsSection() {
           </div>
         </div>
 
-        <SettingRow
-          title="Remembered filters"
-          description="Explore, Find and the top lists keep the filters you last used."
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              resetPrefs(FILTER_KEYS);
-              toast("Filters forgotten");
-            }}
-          >
-            Forget filters
-          </Button>
-        </SettingRow>
-
         <PrefsFooter
-          keys={LIST_KEYS}
-          done="List settings are back to their defaults"
+          keys={LIBRARY_KEYS}
+          done="Library settings are back to their defaults"
         />
       </FieldStack>
     </section>

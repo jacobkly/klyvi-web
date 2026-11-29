@@ -7,10 +7,22 @@ import { Button } from "@/components/ui/button";
 import { resetPrefs, usePrefsSync, type Prefs } from "@/lib/local-prefs";
 import { cn } from "@/lib/utils";
 
-/** Section heading, one per settings pane. */
-export function SectionHeading({ children }: { children: React.ReactNode }) {
+/** Section heading, one per settings pane, with a line on what the pane
+ *  holds where its name alone does not say. */
+export function SectionHeading({
+  children,
+  description,
+}: {
+  children: React.ReactNode;
+  description?: string;
+}) {
   return (
-    <h1 className="text-xl font-semibold tracking-tight">{children}</h1>
+    <>
+      <h1 className="text-xl font-semibold tracking-tight">{children}</h1>
+      {description ? (
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+      ) : null}
+    </>
   );
 }
 

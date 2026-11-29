@@ -1,22 +1,24 @@
 "use client";
 
 import * as React from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { useSession } from "@/components/auth/auth-provider";
 import { AccountSection } from "@/components/settings/account-section";
 import { AppearanceSection } from "@/components/settings/appearance-section";
 import { DataSection } from "@/components/settings/data-section";
 import { DeleteSection } from "@/components/settings/delete-section";
-import { ListsSection } from "@/components/settings/lists-section";
+import { DiscoverySection } from "@/components/settings/discovery-section";
+import { LibrarySection } from "@/components/settings/library-section";
 import { NotificationsSection } from "@/components/settings/notifications-section";
 import { ProfileSection } from "@/components/settings/profile-section";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePref } from "@/lib/local-prefs";
 import { readSection, type SectionId } from "@/lib/settings-sections";
 import { cn } from "@/lib/utils";
-
 
 const SECTIONS: {
   group: string;
@@ -33,7 +35,8 @@ const SECTIONS: {
     group: "Preferences",
     items: [
       { id: "appearance", label: "Appearance" },
-      { id: "lists", label: "Lists" },
+      { id: "library", label: "Library" },
+      { id: "discovery", label: "Discovery" },
       { id: "notifications", label: "Notifications" },
     ],
   },
@@ -46,9 +49,22 @@ const SECTIONS: {
   },
 ];
 
-/** The url a section lives at. Profile is the page itself. */
-function sectionHref(id: SectionId): string {
-  return id === "profile" ? "/settings" : `/settings?section=${id}`;
+/** The url a section lives at. The page itself opens Profile on a wide
+ *  screen and the list of sections on a phone, so the phone's list names
+ *  Profile outright. */
+function sectionHref(id: SectionId | null): string {
+  return id == null ? "/settings" : `/settings?section=${id}`;
+}
+
+/** The rail's link for a section. Profile is the page itself. */
+function railHref(id: SectionId): string {
+  return sectionHref(id === "profile" ? null : id);
+}
+
+/** The section the url names, or none when it names none. */
+function sectionInUrl(): SectionId | null {
+  const value = new URLSearchParams(window.location.search).get("section");
+  return value == null ? null : readSection(value);
 }
 
 /** A click the browser should handle itself: a new tab, a new window. */
@@ -72,16 +88,27 @@ function SectionSkeleton() {
   );
 }
 
+const LIST_ROW =
+  "flex min-h-12 w-full items-center gap-3 px-4 text-left text-[15px] outline-none transition-colors hover:bg-muted active:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/30";
+
+/** Where focus goes once a section change has drawn: the open section's
+ *  heading, a row of the phone list, or whichever of those fits a step
+ *  through history. */
+type FocusTarget = "pane" | "history" | SectionId;
+
 /**
  * Settings shell, modelled on the GitHub reference: identity block above a
  * grouped rail, active item carrying a filled row plus a 2px violet bar,
- * sections split into components/settings/*. Mobile collapses the rail to
- * horizontal scrolling tabs.
+ * sections split into components/settings/*. On a phone the page is a
+ * grouped list of the sections instead, and each one opens on its own with
+ * a way back to the list.
  */
 export function SettingsClient({
-  initialSection = "profile",
+  initialSection = null,
 }: {
-  initialSection?: SectionId;
+  /** The section the url names. None is the page itself: Profile on a wide
+   *  screen, the list on a phone. */
+  initialSection?: SectionId | null;
 }) {
   // The session already holds the profile, so Settings reads it from there
   // rather than fetching its own. Saves return the new row, which goes back
@@ -93,37 +120,88 @@ export function SettingsClient({
     reloadProfile: retry,
     setProfile: onProfileSaved,
   } = useSession();
-  const [active, setActiveState] = React.useState<SectionId>(initialSection);
-  const tabsRef = React.useRef<HTMLDivElement>(null);
+  const [section, setSection] = React.useState<SectionId | null>(initialSection);
+  const current = section ?? "profile";
+  const [themeMode] = usePref("themeMode");
+  const listRef = React.useRef<HTMLElement>(null);
+  const paneRef = React.useRef<HTMLDivElement>(null);
+  const focusAfter = React.useRef<FocusTarget | null>(null);
+  const shown = React.useRef(section);
+  // A section opened from the phone list has the list right behind it in
+  // history, so its Back steps back rather than stacking a new entry.
+  const fromList = React.useRef(false);
 
-  // Each section has its own url, so a link, a reload and Back all land on it.
-  // The links are real, so a new tab or a copied link works too. A plain
+  // Each section has its own url, so a link, a reload and Back all land on
+  // it. The links are real, so a new tab or a copied link works too. A plain
   // click swaps the section here instead of loading the page again.
-  const setActive = (id: SectionId) => {
-    if (id === active) return;
-    setActiveState(id);
-    window.history.pushState(null, "", sectionHref(id));
+  const go = (next: SectionId | null) => {
+    if (next === section) return;
+    fromList.current = false;
+    setSection(next);
+    window.history.pushState(null, "", sectionHref(next));
   };
-  const open = (id: SectionId) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const follow = (e: React.MouseEvent<HTMLAnchorElement>, act: () => void) => {
     if (isModified(e)) return;
     e.preventDefault();
-    setActive(id);
+    act();
   };
+  const backToList = () => {
+    focusAfter.current = section;
+    if (fromList.current) {
+      fromList.current = false;
+      window.history.back();
+    } else {
+      go(null);
+    }
+  };
+
   React.useEffect(() => {
-    const onPop = () =>
-      setActiveState(
-        readSection(new URLSearchParams(window.location.search).get("section"))
-      );
+    const onPop = () => {
+      fromList.current = false;
+      focusAfter.current ??= "history";
+      setSection(sectionInUrl());
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  // On a phone the open tab can sit past the edge of the row, so it is
-  // scrolled into view, on arrival and on each change.
+  // An old link, such as one to Lists, lands on the section that took its
+  // place, and the address says so.
   React.useEffect(() => {
-    const tab = tabsRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [active]);
+    const named = new URLSearchParams(window.location.search).get("section");
+    if (named != null && named !== section) {
+      window.history.replaceState(null, "", sectionHref(section));
+    }
+    // Only the url the page arrived at.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // On a phone a change swaps the whole screen, so it starts at the top and
+  // focus moves with it: into the section opened, or back to the row it was
+  // opened from. A click in the rail leaves focus where it is.
+  React.useEffect(() => {
+    const left = shown.current;
+    shown.current = section;
+    const target = focusAfter.current;
+    focusAfter.current = null;
+    if (target == null || left === section) return;
+    window.scrollTo(0, 0);
+    const into =
+      target === "history" ? (section == null ? left : "pane") : target;
+    if (into === "pane") {
+      const heading = paneRef.current?.querySelector<HTMLElement>("h1");
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      } else {
+        paneRef.current?.focus({ preventScroll: true });
+      }
+    } else if (into != null) {
+      listRef.current
+        ?.querySelector<HTMLElement>(`[data-section="${into}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [section]);
 
   const avatarSrc = me?.avatarUrl ?? null;
 
@@ -143,14 +221,22 @@ export function SettingsClient({
       </Button>
     </div>
   );
-  const needsProfile = (section: React.ReactNode) =>
-    loadFailed ? loadError : me ? section : <SectionSkeleton />;
+  const needsProfile = (body: React.ReactNode) =>
+    loadFailed ? loadError : me ? body : <SectionSkeleton />;
 
   const sections: Record<SectionId, React.ReactNode> = {
     profile: needsProfile(<ProfileSection me={me} onSaved={onProfileSaved} />),
-    account: <AccountSection onOpenData={() => setActive("data")} />,
+    account: (
+      <AccountSection
+        onOpenData={() => {
+          focusAfter.current = "pane";
+          go("data");
+        }}
+      />
+    ),
     appearance: <AppearanceSection />,
-    lists: <ListsSection />,
+    library: <LibrarySection />,
+    discovery: <DiscoverySection />,
     notifications: needsProfile(
       <NotificationsSection me={me} onSaved={onProfileSaved} />
     ),
@@ -165,12 +251,14 @@ export function SettingsClient({
           <p className="mb-2 px-3 text-xs text-muted-foreground">{s.group}</p>
           <div className="flex flex-col gap-1">
             {s.items.map((item) => {
-              const isActive = active === item.id;
+              const isActive = current === item.id;
               return (
                 <a
                   key={item.id}
-                  href={sectionHref(item.id)}
-                  onClick={open(item.id)}
+                  href={railHref(item.id)}
+                  onClick={(e) =>
+                    follow(e, () => go(item.id === "profile" ? null : item.id))
+                  }
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "tap-target relative flex min-h-9 w-full items-center rounded-lg px-3 text-left text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30",
@@ -189,11 +277,74 @@ export function SettingsClient({
     </nav>
   );
 
+  // Phones: the sections as a grouped list, each row opening one.
+  const list = (
+    <nav
+      ref={listRef}
+      aria-label="Settings sections"
+      className={cn(
+        "flex flex-col gap-6 md:hidden",
+        section != null && "hidden"
+      )}
+    >
+      {SECTIONS.map((s) => (
+        <div key={s.group}>
+          <p className="mb-2 px-4 text-xs text-muted-foreground">{s.group}</p>
+          <ul className="divide-y divide-border overflow-hidden rounded-lg bg-card ring-1 ring-foreground/5 dark:ring-foreground/10">
+            {s.items.map((item) => (
+              <li key={item.id}>
+                <a
+                  href={sectionHref(item.id)}
+                  data-section={item.id}
+                  onClick={(e) =>
+                    follow(e, () => {
+                      go(item.id);
+                      fromList.current = true;
+                      focusAfter.current = "pane";
+                    })
+                  }
+                  className={cn(
+                    LIST_ROW,
+                    item.id === "delete" ? "text-destructive" : "text-foreground"
+                  )}
+                >
+                  <span className="flex-1">{item.label}</span>
+                  {/* A space, so the row reads "Appearance Dark". */}{" "}
+                  {item.id === "appearance" ? (
+                    <span className="text-sm text-muted-foreground">
+                      {themeMode === "light" ? "Light" : "Dark"}
+                    </span>
+                  ) : null}
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 text-muted-foreground"
+                  />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+
   return (
     <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-6">
+      {section == null ? (
+        <h1 className="mb-6 text-xl font-semibold tracking-tight md:hidden">
+          Settings
+        </h1>
+      ) : null}
+
       {/* The name and email wait for the account rather than standing in
-          with a placeholder that then swaps. */}
-      <div className="mb-8 flex items-center gap-3">
+          with a placeholder that then swaps. On a phone they head the list,
+          not each section. */}
+      <div
+        className={cn(
+          "mb-8 flex items-center gap-3",
+          section != null && "max-md:hidden"
+        )}
+      >
         <Avatar className="size-10">
           {avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
           <AvatarFallback>
@@ -216,37 +367,31 @@ export function SettingsClient({
         </div>
       </div>
 
-      {/* Mobile: rail becomes horizontal scrolling tabs. */}
-      <nav aria-label="Settings sections" className="mb-6 md:hidden">
-        <div ref={tabsRef} className="flex gap-2 overflow-x-auto pb-2">
-          {SECTIONS.flatMap((s) => s.items).map((item) => {
-            const isActive = active === item.id;
-            return (
-              <a
-                key={item.id}
-                href={sectionHref(item.id)}
-                onClick={open(item.id)}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  buttonVariants({
-                    variant: isActive ? "secondary" : "ghost",
-                    size: "sm",
-                  }),
-                  "tap-target shrink-0"
-                )}
-              >
-                {item.label}
-              </a>
-            );
-          })}
-        </div>
-      </nav>
+      {list}
 
       <div className="flex gap-12">
         <aside className="hidden w-56 shrink-0 md:block">{rail}</aside>
 
-        <div className="min-w-0 flex-1">
-          {sections[active]}
+        <div
+          ref={paneRef}
+          tabIndex={-1}
+          className={cn(
+            "min-w-0 flex-1 outline-none",
+            section == null && "max-md:hidden"
+          )}
+        >
+          <a
+            href="/settings"
+            onClick={(e) => follow(e, backToList)}
+            className={cn(
+              buttonVariants({ variant: "link", size: "sm" }),
+              "tap-target mb-4 min-h-11 gap-1 px-0 md:hidden"
+            )}
+          >
+            <ChevronLeft aria-hidden="true" data-icon="inline-start" />
+            Settings
+          </a>
+          {sections[current]}
           <Separator className="mt-12 md:hidden" />
         </div>
       </div>

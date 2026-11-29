@@ -10,5 +10,7 @@ export default async function SettingsPage({
   searchParams: Promise<{ section?: string }>;
 }) {
   const { section } = await searchParams;
-  return <SettingsClient initialSection={readSection(section)} />;
+  return (
+    <SettingsClient initialSection={section == null ? null : readSection(section)} />
+  );
 }

@@ -28,6 +28,7 @@ export function FilterPanel<T>({
   onSave,
   count,
   children,
+  footer,
   iconOnly = false,
   className,
 }: {
@@ -39,6 +40,9 @@ export function FilterPanel<T>({
   count: (v: T) => number;
   /** The controls, bound to the copy being edited. */
   children: (draft: T, setDraft: (next: T) => void) => React.ReactNode;
+  /** A quiet link at the start of the Save row, such as where else these
+   *  choices live. */
+  footer?: React.ReactNode;
   /** A round icon button on a wide screen, where space is short. */
   iconOnly?: boolean;
   className?: string;
@@ -88,8 +92,9 @@ export function FilterPanel<T>({
               {resetButton}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">{body}</div>
-            <div className="shrink-0 px-5 pt-4 pb-4">
-              <Button size="touch" className="w-full" onClick={save}>
+            <div className="flex shrink-0 items-center gap-4 px-5 pt-4 pb-4">
+              {footer}
+              <Button size="touch" className="flex-1" onClick={save}>
                 Save
               </Button>
             </div>
@@ -147,8 +152,9 @@ export function FilterPanel<T>({
             <div className="-mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1">
               {body}
             </div>
-            <div className="flex shrink-0 justify-end gap-2">
-              <Button variant="ghost" onClick={() => setOpen(null)}>
+            <div className="flex shrink-0 items-center gap-2">
+              {footer}
+              <Button variant="ghost" className="ml-auto" onClick={() => setOpen(null)}>
                 Cancel
               </Button>
               <Button onClick={save}>Save</Button>

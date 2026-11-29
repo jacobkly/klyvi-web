@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import * as React from "react";
 
 import { useSession } from "@/components/auth/auth-provider";
 import { FilterField, FilterPanel } from "@/components/klyvi/filter-panel";
 import { isWatched } from "@/components/klyvi/watched-provider";
+import { buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -14,6 +16,7 @@ import {
   type WatchedFilter,
 } from "@/lib/local-prefs";
 import type { Watched } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const WATCHED_OPTIONS: { value: WatchedFilter; label: string }[] = [
   { value: "show", label: "Show" },
@@ -85,16 +88,21 @@ export function countBrowseFilters(f: BrowseFilters): number {
   return (f.watched !== DEFAULTS.watched ? 1 : 0) + (f.anime !== DEFAULTS.anime ? 1 : 0);
 }
 
-/** Show, dim or hide watched titles, the same in every Filters panel. */
+/** Show, dim or hide watched titles, the same in every Filters panel and
+ *  in Settings, which says more about it. */
 export function WatchedChoice({
   value,
   onChange,
+  label = "Watched",
+  hint = "Titles you have seen through.",
 }: {
   value: WatchedFilter;
   onChange: (next: WatchedFilter) => void;
+  label?: string;
+  hint?: string;
 }) {
   return (
-    <FilterField label="Watched" hint="Titles you have seen through.">
+    <FilterField label={label} hint={hint}>
       <ToggleGroup
         value={[value]}
         onValueChange={(v: unknown[]) => {
@@ -118,21 +126,21 @@ export function WatchedChoice({
   );
 }
 
-/** The anime switch, the same in every Filters panel. */
+/** The anime switch, the same in every Filters panel and in Settings. */
 export function AnimeSwitch({
   checked,
   onCheckedChange,
+  description = "Japanese animated films and series.",
 }: {
   checked: boolean;
   onCheckedChange: (on: boolean) => void;
+  description?: string;
 }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
       <span>
         <span className="block text-sm font-medium text-foreground">Anime</span>
-        <span className="block text-xs text-muted-foreground">
-          Japanese animated films and series.
-        </span>
+        <span className="block text-xs text-muted-foreground">{description}</span>
       </span>
       <Switch checked={checked} onCheckedChange={onCheckedChange} />
     </label>
@@ -165,7 +173,8 @@ export function BrowseFilterFields({
   );
 }
 
-/** The Filters button on a browse or top list. */
+/** The Filters button on a browse or top list. Signed in, it points to
+ *  Settings, where the same choices sit, so they are not only found here. */
 export function BrowseFiltersButton({ className }: { className?: string }) {
   const { filters, save, signedIn } = useBrowseFilters();
   return (
@@ -175,6 +184,16 @@ export function BrowseFiltersButton({ className }: { className?: string }) {
       onSave={save}
       count={countBrowseFilters}
       className={className}
+      footer={
+        signedIn ? (
+          <Link
+            href="/settings?section=discovery"
+            className={cn(buttonVariants({ variant: "link", size: "sm" }), "tap-target px-0")}
+          >
+            Also in Settings
+          </Link>
+        ) : null
+      }
     >
       {(draft, setDraft) => (
         <BrowseFilterFields value={draft} onChange={setDraft} signedIn={signedIn} />

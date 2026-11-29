@@ -15,36 +15,55 @@ describe("AppearanceSection", () => {
     toast.mockReset();
   });
 
-  it("saves the mode and accent picked from a swatch", async () => {
+  it("saves the mode and the accent picked", async () => {
     const user = userEvent.setup();
     render(<AppearanceSection />);
-    await user.click(screen.getByRole("radio", { name: "Light, blue" }));
+    await user.click(screen.getByRole("radio", { name: "Light" }));
+    await user.click(screen.getByRole("radio", { name: "Blue" }));
     expect(readPref("themeMode")).toBe("light");
     expect(readPref("themeAccent")).toBe("blue");
-    expect(screen.getByRole("radio", { name: "Light, blue" })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
+    expect(screen.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Blue" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("offers the twelve themes as one choice", async () => {
+  it("offers the mode and the accent as two choices", () => {
+    render(<AppearanceSection />);
+    const mode = screen.getByRole("radiogroup", { name: "Mode" });
+    const accent = screen.getByRole("radiogroup", { name: "Accent" });
+    expect(within(mode).getAllByRole("radio").map((r) => r.textContent)).toEqual([
+      "Dark",
+      "Light",
+    ]);
+    expect(within(accent).getAllByRole("radio")).toHaveLength(6);
+    const checked = (group: HTMLElement) =>
+      within(group)
+        .getAllByRole("radio")
+        .filter((r) => r.getAttribute("aria-checked") === "true");
+    expect(checked(mode).map((r) => r.textContent)).toEqual(["Dark"]);
+    expect(checked(accent).map((r) => r.getAttribute("aria-label"))).toEqual(["Violet"]);
+  });
+
+  it("previews each mode in its own tokens, with the accent picked", async () => {
     const user = userEvent.setup();
     render(<AppearanceSection />);
-    const theme = screen.getByRole("radiogroup", { name: "Theme" });
-    const swatches = within(theme).getAllByRole("radio");
-    expect(swatches).toHaveLength(12);
-    const checked = () =>
-      swatches.filter((r) => r.getAttribute("aria-checked") === "true");
-    expect(checked().map((r) => r.getAttribute("aria-label"))).toEqual(["Dark, violet"]);
+    const preview = (name: string) =>
+      screen.getByRole("radio", { name }).querySelector("[data-accent]");
+    expect(preview("Light")?.classList.contains("light")).toBe(true);
+    expect(preview("Dark")?.classList.contains("dark")).toBe(true);
+    expect(preview("Light")).toHaveAttribute("data-accent", "violet");
 
-    await user.click(screen.getByRole("radio", { name: "Light, green" }));
-    expect(checked().map((r) => r.getAttribute("aria-label"))).toEqual(["Light, green"]);
+    await user.click(screen.getByRole("radio", { name: "Pink" }));
+    expect(preview("Light")).toHaveAttribute("data-accent", "pink");
+    expect(preview("Dark")).toHaveAttribute("data-accent", "pink");
   });
 
-  it("previews light on a light chip even inside the dark app", () => {
+  it("names the accent, so it is not told by color alone", async () => {
+    const user = userEvent.setup();
     render(<AppearanceSection />);
-    expect(screen.getByRole("radio", { name: "Light, violet" }).closest(".light")).not.toBeNull();
-    expect(screen.getByRole("radio", { name: "Dark, violet" }).closest(".dark")).not.toBeNull();
+    expect(screen.getByText("Violet")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Green" }));
+    expect(screen.getByText("Green")).toBeInTheDocument();
+    expect(screen.queryByText("Violet")).toBeNull();
   });
 
   // #91: the options said Compact, Default and Large with no size attached.
