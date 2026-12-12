@@ -24,14 +24,14 @@ describe("GET /auth/confirm", () => {
       type: "email",
       token_hash: "abc",
     });
-    expect(res.headers.get("location")).toBe("https://klyvi.net/onboarding");
+    expect(res.headers.get("location")).toBe("/onboarding");
   });
 
   it.each(["email", "signup", "recovery", "email_change"])(
     "accepts the %s link type",
     async (type) => {
       const res = await confirm(`token_hash=abc&type=${type}&next=/settings`);
-      expect(res.headers.get("location")).toBe("https://klyvi.net/settings");
+      expect(res.headers.get("location")).toBe("/settings");
     }
   );
 
@@ -39,7 +39,7 @@ describe("GET /auth/confirm", () => {
     verifyOtp.mockResolvedValue({ error: { message: "expired" } });
     const res = await confirm("token_hash=old&type=email&next=/onboarding");
     expect(res.headers.get("location")).toBe(
-      "https://klyvi.net/signin?error=link"
+      "/signin?error=link"
     );
   });
 
@@ -47,7 +47,7 @@ describe("GET /auth/confirm", () => {
     const res = await confirm("type=email&next=/onboarding");
     expect(verifyOtp).not.toHaveBeenCalled();
     expect(res.headers.get("location")).toBe(
-      "https://klyvi.net/signin?error=link"
+      "/signin?error=link"
     );
   });
 
@@ -55,12 +55,34 @@ describe("GET /auth/confirm", () => {
     const res = await confirm("token_hash=abc&type=invite&next=/home");
     expect(verifyOtp).not.toHaveBeenCalled();
     expect(res.headers.get("location")).toBe(
-      "https://klyvi.net/signin?error=link"
+      "/signin?error=link"
     );
   });
 
   it("sends a protocol-relative next to /home, not off-site", async () => {
     const res = await confirm("token_hash=abc&type=email&next=//evil.com");
-    expect(res.headers.get("location")).toBe("https://klyvi.net/home");
+    expect(res.headers.get("location")).toBe("/home");
+  });
+
+  it("sends a next that normalizes to another host to /home", async () => {
+    const res = await confirm("token_hash=abc&type=email&next=/.//evil.com");
+    expect(res.headers.get("location")).toBe("/home");
+  });
+
+  // Behind the tunnel the standalone server builds request.url from its own
+  // HOSTNAME and PORT, so the redirect must not carry that origin.
+  it("redirects relatively when the request names the container's address", async () => {
+    const res = await GET(
+      new Request(
+        "http://0.0.0.0:3000/auth/confirm?token_hash=abc&type=email&next=/library"
+      )
+    );
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("/library");
+  });
+
+  it("redirects a failure relatively too", async () => {
+    const res = await GET(new Request("http://0.0.0.0:3000/auth/confirm"));
+    expect(res.headers.get("location")).toBe("/signin?error=link");
   });
 });

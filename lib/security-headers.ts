@@ -58,5 +58,10 @@ export function securityHeaders({
       key: "Permissions-Policy",
       value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
     },
+    // Two years, the value Vercel sent while it hosted the site. Browsers
+    // ignore it over plain http, but dev has no reason to send it.
+    ...(dev
+      ? []
+      : [{ key: "Strict-Transport-Security", value: "max-age=63072000" }]),
   ];
 }

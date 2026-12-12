@@ -55,7 +55,7 @@ describe.each<[string, ComponentType]>([
 });
 
 describe.each<[string, ComponentType, string]>([
-  ["privacy", PrivacyPage, "19 November 2026"],
+  ["privacy", PrivacyPage, "11 December 2026"],
   ["terms", TermsPage, "18 November 2026"],
 ])("the %s page's layout", (_name, Page, date) => {
   it("carries this round's date", () => {
@@ -121,7 +121,6 @@ describe("the privacy page", () => {
 
   it.each([
     "Supabase",
-    "Vercel",
     "Cloudflare",
     "Resend",
     "Google",
@@ -144,20 +143,19 @@ describe("the privacy page", () => {
     );
     expect(names).toEqual([
       "Supabase",
-      "Vercel",
       "Cloudflare",
       "Resend",
       "Google and Microsoft",
       "TMDB",
       "YouTube",
-      "The API server",
+      "Klyvi's server",
     ]);
   });
 
   it("says which recipients work for Klyvi and which act on their own", () => {
     const text = privacy();
     expect(text).toMatch(
-      /Supabase, Vercel, Cloudflare and Resend work for Klyvi.{0,120}not for their own purposes/i
+      /Supabase, Cloudflare and Resend work for Klyvi.{0,120}not for their own purposes/i
     );
     expect(text).toMatch(
       /Google, Microsoft, TMDB and YouTube.{0,120}their own privacy policies/i

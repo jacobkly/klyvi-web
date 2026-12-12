@@ -78,6 +78,16 @@ describe("securityHeaders", () => {
     expect(directive("script-src")).toBe("script-src 'self' 'unsafe-inline'");
   });
 
+  // Vercel sent this for every response. Self-hosted, the app has to.
+  it("tells browsers to use HTTPS for two years in production", () => {
+    expect(header("Strict-Transport-Security")).toBe("max-age=63072000");
+  });
+
+  it("leaves HSTS out in dev, where the site runs on plain http", () => {
+    const opts = { ...production, dev: true };
+    expect(header("Strict-Transport-Security", opts)).toBeUndefined();
+  });
+
   it("allows what the dev server needs only in dev", () => {
     const opts = { ...production, dev: true };
     expect(directive("script-src", opts)).toContain("'unsafe-eval'");

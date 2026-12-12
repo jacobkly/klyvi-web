@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
+  // A self-contained server.js plus only the files it needs, for the Docker
+  // image the server runs (see Dockerfile).
+  output: "standalone",
   // The left rail keeps the account menu in the bottom-left corner, where
   // the dev badge sits by default.
   devIndicators: { position: "bottom-right" },

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-/** The main address. klyvi.net redirects here (Vercel domain settings). */
+/** The main address. klyvi.net redirects here (a Cloudflare redirect rule). */
 export const SITE_URL = "https://www.klyvi.net";
 
 /**

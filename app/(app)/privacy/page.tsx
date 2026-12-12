@@ -207,12 +207,9 @@ const SECTIONS: ProseSection[] = [
             photos. It holds your account data.
           </li>
           <li>
-            <strong>Vercel</strong>: serves the website, so it handles your IP
-            address, the pages you ask for, and your sign-in cookies.
-          </li>
-          <li>
             <strong>Cloudflare</strong>: runs Klyvi&apos;s domain and the
-            connection to the API, so it handles your IP address and what you
+            connection to the website and the API, so it handles your IP
+            address, the pages you ask for, your sign-in cookies, and what you
             send to the API, including what you search for and track.
           </li>
           <li>
@@ -237,12 +234,12 @@ const SECTIONS: ProseSection[] = [
             player.
           </li>
           <li>
-            <strong>The API server</strong>: a server run by the person behind
-            Klyvi. It runs the app and writes the logs.
+            <strong>Klyvi&apos;s server</strong>: a server run by the person
+            behind Klyvi. It runs the website and the API, and writes the logs.
           </li>
         </ul>
         <p>
-          Supabase, Vercel, Cloudflare and Resend work for Klyvi. They handle
+          Supabase, Cloudflare and Resend work for Klyvi. They handle
           your data to run the service and not for their own purposes. They
           also keep short records of their own, for example Resend keeps a
           record of each email it sends for 30 days.
@@ -262,13 +259,13 @@ const SECTIONS: ProseSection[] = [
       <>
         <p>
           Your data is stored in the United States. If you use Klyvi from
-          another country, it travels there. Vercel and Cloudflare run
-          worldwide networks, so a request can pass through a server closer to
-          you on the way.
+          another country, it travels there. Cloudflare runs a worldwide
+          network, so a request can pass through a server closer to you on the
+          way.
         </p>
         <p>
-          For data that comes from the EU or the UK, Supabase, Vercel,
-          Cloudflare and Resend each protect the transfer with the EU-US Data
+          For data that comes from the EU or the UK, Supabase, Cloudflare and
+          Resend each protect the transfer with the EU-US Data
           Privacy Framework, the European Commission&apos;s standard
           contractual clauses, or both.
         </p>
@@ -371,7 +368,7 @@ const SECTIONS: ProseSection[] = [
 
 export default function PrivacyPage() {
   return (
-    <ProseLayout title="Privacy policy" updated="19 November 2026">
+    <ProseLayout title="Privacy policy" updated="11 December 2026">
       <S>
         Klyvi stores your email, what you watch, and how you rate it. That is
         what makes recommendations work. It is not sold and not shared for

@@ -8,7 +8,7 @@ This repo is the web client only. The Go API lives in [klyvi](https://github.com
 
 ## Status
 
-Live on Vercel against the Klyvi API. Films work end to end, from onboarding to the personalized feed. TV has series and season pages, per-season tracking, and "More like this". Bringing TV into the personalized feed is the remaining piece.
+Live at [www.klyvi.net](https://www.klyvi.net), self-hosted beside the Klyvi API. Films work end to end, from onboarding to the personalized feed. TV has series and season pages, per-season tracking, and "More like this". Bringing TV into the personalized feed is the remaining piece.
 
 ## What's in it
 
@@ -69,6 +69,31 @@ npm run lint
 npm test
 npm run build
 ```
+
+## Deploy
+
+Pushing to `main` deploys.
+
+1. CI lints, tests and builds every push.
+2. On `main`, a green run also builds the Docker image and pushes it to GHCR as `ghcr.io/jacobkly/klyvi-web`, tagged `:latest` and `:sha-<7 chars>`.
+3. The server runs that image beside the API, from the compose file in the API repo's `deploy/`. Watchtower pulls a new `:latest` within a minute.
+4. A Cloudflare tunnel carries `www.klyvi.net` to the container. `klyvi.net` redirects to `www`.
+
+Next inlines the `NEXT_PUBLIC_*` values at build time, so the image carries them and the container takes no settings. CI reads them from the repository's Actions variables. They are not secrets, since they reach the browser anyway. The API and Supabase ones are required. `NEXT_PUBLIC_AUTH_PROVIDERS` is optional, and left unset the sign-in page offers email only. Changing any of them takes a new build.
+
+To roll back, point the web service in the server's compose file at an older `:sha-` tag, then `docker compose pull && docker compose up -d`. Watchtower leaves a pinned tag alone.
+
+To try the image locally:
+
+```bash
+docker build -t klyvi-web:local \
+  --build-arg NEXT_PUBLIC_API_URL=... \
+  --build-arg NEXT_PUBLIC_SUPABASE_URL=... \
+  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=... .
+docker run --rm -p 3000:3000 klyvi-web:local
+```
+
+Auth redirects are relative (`lib/local-redirect.ts`), because inside the container a route handler's `request.url` names `0.0.0.0:3000`, not the public address.
 
 ## Beta UI archive
 

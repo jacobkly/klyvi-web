@@ -6,8 +6,8 @@ type LoaderProps = { src: string; width: number; quality?: number };
 
 /**
  * next/image loader for TMDB artwork. It picks the smallest TMDB size that
- * covers the requested width, so images skip the Vercel optimizer (and its
- * quota) and come straight from TMDB's CDN. Anything not on TMDB passes
+ * covers the requested width, so images skip Next's optimizer (and the server
+ * work it costs) and come straight from TMDB's CDN. Anything not on TMDB passes
  * through untouched.
  */
 export default function tmdbImageLoader({ src, width }: LoaderProps): string {
