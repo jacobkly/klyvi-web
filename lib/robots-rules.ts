@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 import { AUTH_SCREENS, PROTECTED_PREFIXES } from "@/lib/gated-routes";
 import { SITE_URL } from "@/lib/site";
 
-/** The one host search engines should list. klyvi.net redirects here. */
+/** The one host search engines should list. www.klyvi.net redirects here. */
 export const INDEXED_HOST = new URL(SITE_URL).host;
 
 /**

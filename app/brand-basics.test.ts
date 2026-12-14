@@ -21,7 +21,7 @@ function pngSize(relativePath: string) {
 
 /** robots() allows one rule or a list. Klyvi uses a single rule for everyone. */
 function robots() {
-  return robotsFor("www.klyvi.net");
+  return robotsFor("klyvi.net");
 }
 
 function theRule() {
@@ -57,12 +57,12 @@ describe("robots.txt", () => {
 
   it("points at both sitemaps on the real domain", () => {
     expect(robots().sitemap).toEqual([
-      "https://www.klyvi.net/sitemap.xml",
-      "https://www.klyvi.net/titles/sitemap.xml",
+      "https://klyvi.net/sitemap.xml",
+      "https://klyvi.net/titles/sitemap.xml",
     ]);
   });
 
-  it.each(["staging.klyvi.net", "klyvi-web-abc123.vercel.app", "localhost:3000", null])(
+  it.each(["www.klyvi.net", "staging.klyvi.net", "klyvi-web-abc123.vercel.app", "localhost:3000", null])(
     "keeps crawlers off everything on %s",
     (host) => {
       expect(robotsFor(host)).toEqual({ rules: { userAgent: "*", disallow: "/" } });
@@ -70,7 +70,7 @@ describe("robots.txt", () => {
   );
 
   it("treats the main host case-insensitively", () => {
-    expect(robotsFor("WWW.KLYVI.NET").sitemap).toContain("https://www.klyvi.net/sitemap.xml");
+    expect(robotsFor("KLYVI.NET").sitemap).toContain("https://klyvi.net/sitemap.xml");
   });
 });
 
@@ -142,7 +142,7 @@ describe("the web manifest", () => {
 
 describe("the metadata every page starts from", () => {
   it("resolves relative image addresses against the real domain", () => {
-    expect(String(rootMetadata.metadataBase)).toBe("https://www.klyvi.net/");
+    expect(String(rootMetadata.metadataBase)).toBe("https://klyvi.net/");
   });
 
   it("asks for a large card in link previews", () => {

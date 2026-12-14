@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
-/** The main address. klyvi.net redirects here (a Cloudflare redirect rule). */
-export const SITE_URL = "https://www.klyvi.net";
+/** The main address. www.klyvi.net redirects here (a Cloudflare redirect rule). */
+export const SITE_URL = "https://klyvi.net";
 
 /**
  * What every page starts from. The share image comes from

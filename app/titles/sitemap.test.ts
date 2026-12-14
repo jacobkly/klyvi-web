@@ -22,15 +22,15 @@ beforeEach(() => {
 });
 
 describe("the title sitemap", () => {
-  it("lists the top lists and this week's titles, once each, on www", async () => {
+  it("lists the top lists and this week's titles, once each, on the main address", async () => {
     const urls = (await sitemap()).map((e) => e.url);
     expect(urls).toEqual(
       expect.arrayContaining([
-        "https://www.klyvi.net/movie/550",
-        "https://www.klyvi.net/movie/680",
-        "https://www.klyvi.net/movie/27205",
-        "https://www.klyvi.net/tv/1396",
-        "https://www.klyvi.net/tv/1399",
+        "https://klyvi.net/movie/550",
+        "https://klyvi.net/movie/680",
+        "https://klyvi.net/movie/27205",
+        "https://klyvi.net/tv/1396",
+        "https://klyvi.net/tv/1399",
       ])
     );
     expect(new Set(urls).size).toBe(urls.length);
@@ -39,7 +39,7 @@ describe("the title sitemap", () => {
   it("keeps whatever loaded when one list fails", async () => {
     getRankings.mockRejectedValue(new Error("down"));
     const urls = (await sitemap()).map((e) => e.url);
-    expect(urls).toContain("https://www.klyvi.net/movie/27205");
-    expect(urls).not.toContain("https://www.klyvi.net/movie/680");
+    expect(urls).toContain("https://klyvi.net/movie/27205");
+    expect(urls).not.toContain("https://klyvi.net/movie/680");
   });
 });

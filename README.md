@@ -8,7 +8,7 @@ This repo is the web client only. The Go API lives in [klyvi](https://github.com
 
 ## Status
 
-Live at [www.klyvi.net](https://www.klyvi.net), self-hosted beside the Klyvi API. Films work end to end, from onboarding to the personalized feed. TV has series and season pages, per-season tracking, and "More like this". Bringing TV into the personalized feed is the remaining piece.
+Live at [klyvi.net](https://klyvi.net), self-hosted beside the Klyvi API. Films work end to end, from onboarding to the personalized feed. TV has series and season pages, per-season tracking, and "More like this". Bringing TV into the personalized feed is the remaining piece.
 
 ## What's in it
 
@@ -77,7 +77,7 @@ Pushing to `main` deploys.
 1. CI lints, tests and builds every push.
 2. On `main`, a green run also builds the Docker image and pushes it to GHCR as `ghcr.io/jacobkly/klyvi-web`, tagged `:latest` and `:sha-<7 chars>`.
 3. The server runs that image beside the API, from the compose file in the API repo's `deploy/`. Watchtower pulls a new `:latest` within a minute.
-4. A Cloudflare tunnel carries `www.klyvi.net` to the container. `klyvi.net` redirects to `www`.
+4. A Cloudflare tunnel carries `klyvi.net` to the container. `www.klyvi.net` redirects to `klyvi.net` (a Cloudflare redirect rule).
 
 Next inlines the `NEXT_PUBLIC_*` values at build time, so the image carries them and the container takes no settings. CI reads them from the repository's Actions variables. They are not secrets, since they reach the browser anyway. The API and Supabase ones are required. `NEXT_PUBLIC_AUTH_PROVIDERS` is optional, and left unset the sign-in page offers email only. Changing any of them takes a new build.
 
