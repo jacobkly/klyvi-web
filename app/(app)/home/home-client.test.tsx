@@ -391,14 +391,15 @@ describe("HomeClient", () => {
     });
   });
 
-  it("shows the keywords that recur in the picks, never genres", async () => {
+  it("shows the same taste tags as the profile, genres included", async () => {
     const noir = { kind: "keyword" as const, id: 1, name: "neo-noir" };
     const drama = { kind: "genre" as const, id: 18, name: "Drama" };
     getFeed.mockResolvedValue(picks(3, () => ({ reasons: [noir, drama] })));
     render(<HomeClient />);
     const taste = await screen.findByRole("region", { name: "Your taste" });
-    expect(within(taste).getByText("Neo-Noir")).toBeInTheDocument();
-    expect(within(taste).queryByText("Drama")).toBeNull();
+    const tags = within(taste).getByRole("list", { name: "Taste tags" });
+    expect(within(tags).getByText("Neo-Noir")).toBeInTheDocument();
+    expect(within(tags).getByText("Drama")).toBeInTheDocument();
   });
 
   it("adds the library's next page when it lands", async () => {

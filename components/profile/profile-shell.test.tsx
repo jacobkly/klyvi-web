@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LibraryEntry, UserProfile } from "@/lib/types";
+import type { LibraryEntry, Scored, UserProfile } from "@/lib/types";
 
 import { ProfileShell, useProfile } from "./profile-shell";
 
@@ -204,5 +204,28 @@ describe("ProfileShell", () => {
     retry.click();
     expect(await screen.findByText("context entries: 1")).toBeInTheDocument();
     expect(listTracking).toHaveBeenCalledTimes(2);
+  });
+
+  it("builds the taste with the same rule as home", async () => {
+    const drama = { kind: "genre" as const, id: 18, name: "Drama" };
+    const sequel = { kind: "keyword" as const, id: 9663, name: "sequel" };
+    const lgbt = { kind: "keyword" as const, id: 158718, name: "lgbt" };
+    const parasite = { kind: "because" as const, id: 496243, name: "Parasite" };
+    const pick = (id: number, reasons: Scored["reasons"]) =>
+      ({ mediaId: id, reasons }) as Scored;
+    getFeed.mockResolvedValue([
+      pick(1, [parasite, drama, sequel]),
+      pick(2, [parasite, drama, sequel, lgbt]),
+    ]);
+    function TasteProbe() {
+      const taste = useProfile()?.taste;
+      return <p>taste: {taste ? taste.map((r) => r.name).join(", ") : "none"}</p>;
+    }
+    render(
+      <ProfileShell>
+        <TasteProbe />
+      </ProfileShell>
+    );
+    expect(await screen.findByText("taste: Drama, sequel")).toBeInTheDocument();
   });
 });

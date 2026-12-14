@@ -329,7 +329,7 @@ export function SettingsClient({
   );
 
   return (
-    <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-6">
+    <main className="mx-auto w-full max-w-[1400px] px-4 py-8 md:px-6">
       {section == null ? (
         <h1 className="mb-6 text-xl font-semibold tracking-tight md:hidden">
           Settings

@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { useSession } from "@/components/auth/auth-provider";
 import { MediaRail } from "@/components/klyvi/media-rail";
 import { PosterCard } from "@/components/klyvi/poster-card";
-import { ReasonChips } from "@/components/klyvi/reason-chips";
+import { TasteTags } from "@/components/klyvi/taste-tags";
 import { SectionHeader } from "@/components/klyvi/section-header";
 import { RatingDialog } from "@/components/media/rating-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,7 +23,6 @@ import {
   HERO_POOL,
   heroStart,
   reasonRails,
-  tasteKeywords,
 } from "@/lib/home";
 import { queueSignal } from "@/lib/interactions-batch";
 import { recentActivity } from "@/lib/library-filter";
@@ -31,6 +30,7 @@ import { usePref } from "@/lib/local-prefs";
 import { mediaHref } from "@/lib/media-href";
 import { MOCK_LIBRARY } from "@/lib/mock-library";
 import { mockFeed } from "@/lib/mock-reco";
+import { tasteTags } from "@/lib/taste";
 import { dismissPick, ratePick, savePick } from "@/lib/pick-actions";
 import type { LibraryEntry, Scored } from "@/lib/types";
 
@@ -293,7 +293,7 @@ export function HomeClient({ simulate }: { simulate?: string }) {
   const heroIds = new Set(pool.map((p) => p.mediaId));
   const topPicks = (picks ?? []).filter((p) => !heroIds.has(p.mediaId));
   const rails = reasonRails(picks ?? []);
-  const taste = tasteKeywords(picks ?? []);
+  const taste = tasteTags(picks ?? []);
   const inProgress = (entries ?? []).filter(
     (e) => e.status === "watching" || e.status === "rewatching"
   );
@@ -460,16 +460,7 @@ export function HomeClient({ simulate }: { simulate?: string }) {
                   <h2 className="text-xs font-medium tracking-[0.12em] text-muted-foreground uppercase">
                     Your taste
                   </h2>
-                  <ReasonChips
-                    reasons={taste}
-                    max={6}
-                    label="Themes in your picks"
-                    className="mt-3"
-                  />
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Themes that keep turning up in your picks. They sharpen as
-                    you rate.
-                  </p>
+                  <TasteTags tags={taste} className="mt-3" />
                 </section>
               ) : null}
             </div>

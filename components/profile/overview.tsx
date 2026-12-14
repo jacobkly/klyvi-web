@@ -10,7 +10,7 @@ import {
   statsRemainingText,
 } from "@/components/profile/stats-threshold";
 import { PosterCard } from "@/components/klyvi/poster-card";
-import { ReasonChips } from "@/components/klyvi/reason-chips";
+import { TasteTags } from "@/components/klyvi/taste-tags";
 import { SectionHeader } from "@/components/klyvi/section-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { recentActivity } from "@/lib/library-filter";
@@ -224,12 +224,7 @@ export function ProfileOverview() {
               ))}
             </div>
           ) : taste && taste.length > 0 ? (
-            <>
-              <ReasonChips reasons={taste} max={6} label="Taste tags" />
-              <p className="mt-3 text-xs text-muted-foreground">
-                Built from what you rate. It sharpens as you track.
-              </p>
-            </>
+            <TasteTags tags={taste} />
           ) : (
             <p className="text-sm text-muted-foreground">
               Klyvi cannot describe your taste yet. Rate a few films and the

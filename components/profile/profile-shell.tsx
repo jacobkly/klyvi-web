@@ -14,7 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getFeed } from "@/lib/api/reco";
 import { listTracking } from "@/lib/api/tracking";
 import { getMyStats } from "@/lib/api/users";
-import type { LibraryEntry, Reason, Scored, UserStats } from "@/lib/types";
+import { tasteTags } from "@/lib/taste";
+import type { LibraryEntry, Reason, UserStats } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { tmdbImage } from "@/lib/tmdb-image";
 
@@ -23,7 +24,7 @@ export type Loaded<T> = T | null | undefined;
 
 export type ProfileData = {
   entries: LibraryEntry[];
-  /** Top reasons from the feed, which is the slowest call. */
+  /** The taste tags from the feed (lib/taste, as on home), the slowest call. */
   taste: Loaded<Reason[]>;
   /** Server-aggregated stats. */
   stats: Loaded<UserStats>;
@@ -34,24 +35,6 @@ const ProfileContext = React.createContext<ProfileData | null>(null);
 /** Profile data once the library is in. Null before that, or if it failed. */
 export function useProfile(): ProfileData | null {
   return React.useContext(ProfileContext);
-}
-
-/** Top reasons across the feed, the same snapshot home shows. */
-function aggregateReasons(picks: Scored[]): Reason[] {
-  const seen = new Map<string, { reason: Reason; count: number }>();
-  for (const p of picks) {
-    for (const r of p.reasons) {
-      if (!r.name) continue;
-      const key = `${r.kind}:${r.id}`;
-      const cur = seen.get(key);
-      if (cur) cur.count++;
-      else seen.set(key, { reason: r, count: 1 });
-    }
-  }
-  return [...seen.values()]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 6)
-    .map((x) => x.reason);
 }
 
 function formatBirthday(iso: string): string | null {
@@ -100,7 +83,7 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
     );
     getFeed().then(
       (v) => {
-        if (live) setTaste(aggregateReasons(v));
+        if (live) setTaste(tasteTags(v));
       },
       () => {
         if (live) setTaste(null);
@@ -167,7 +150,7 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
         ) : null}
       </div>
 
-      <div className="mx-auto w-full max-w-[1100px] px-4 md:px-6">
+      <div className="mx-auto w-full max-w-[1400px] px-4 md:px-6">
         <div className="-mt-8 flex flex-wrap items-end justify-between gap-4">
           {identityReady ? (
             <div className="flex items-start gap-4">

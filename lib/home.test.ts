@@ -8,7 +8,6 @@ import {
   greetingName,
   heroStart,
   reasonRails,
-  tasteKeywords,
 } from "./home";
 
 function entry(over: Partial<LibraryEntry>): LibraryEntry {
@@ -117,27 +116,6 @@ describe("reasonRails", () => {
       pick(i, [knight, heat, { kind: "because", id: 680, name: "Pulp Fiction" }])
     );
     expect(reasonRails(picks, { min: 3, max: 2 })).toHaveLength(2);
-  });
-});
-
-describe("tasteKeywords", () => {
-  it("keeps the keywords that recur across the picks, most common first", () => {
-    const heist = { kind: "keyword" as const, id: 1, name: "heist" };
-    const noir = { kind: "keyword" as const, id: 2, name: "neo-noir" };
-    const drama = { kind: "genre" as const, id: 18, name: "Drama" };
-    const picks = [
-      pick(1, [noir, drama]),
-      pick(2, [heist, noir]),
-      pick(3, [heist]),
-      pick(4, [noir]),
-    ];
-    expect(tasteKeywords(picks).map((r) => r.name)).toEqual(["neo-noir", "heist"]);
-  });
-
-  it("leaves out a keyword that turns up only once", () => {
-    expect(
-      tasteKeywords([pick(1, [{ kind: "keyword", id: 1, name: "heist" }])])
-    ).toEqual([]);
   });
 });
 
